@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sidedash.App/Sidedash.App.csproj" />
+    <Project Path="src/Sidedash.Core/Sidedash.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sidedash.Core.Tests/Sidedash.Core.Tests.csproj" />
+  </Folder>
+</Solution>

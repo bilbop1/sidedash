@@ -1,0 +1,41 @@
+{
+  "today": "2026-11-02",
+  "timeZone": "America/Chicago",
+  "latest": {
+    "date": "2026-11-02",
+    "finishedAt": "2026-11-02T06:03:41.269Z",
+    "eligibleTotal": 28.42,
+    "dailyTotal": 37.71,
+    "dailyAvailable": true,
+    "successfulCount": 14,
+    "failureCount": 0,
+    "partial": false
+  },
+  "summary": { "enabledCount": 14, "accountCount": 14 },
+  "series": [
+    { "date": "2026-10-26", "amount": 18.11, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-10-27", "amount": 128.71, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-10-28", "amount": 158.26, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-10-29", "amount": 69.06, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-10-30", "amount": 115.42, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-10-31", "amount": 39.62, "cumulative": null, "missing": false, "partial": true, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-11-01", "amount": 86.53, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} },
+    { "date": "2026-11-02", "amount": 37.71, "cumulative": null, "missing": false, "partial": false, "periodDays": 1, "accountAmounts": {} }
+  ],
+  "accounts": [
+    { "id": "E1", "label": "E1", "enabled": true, "status": "eligible" },
+    { "id": "E2", "label": "E2", "enabled": true, "status": "eligible" },
+    { "id": "E3", "label": "E3", "enabled": true, "status": "eligible" },
+    { "id": "E4", "label": "E4", "enabled": true, "status": "eligible" },
+    { "id": "E5", "label": "E5", "enabled": true, "status": "eligible" },
+    { "id": "E6", "label": "E6", "enabled": true, "status": "eligible" },
+    { "id": "E7", "label": "E7", "enabled": true, "status": "eligible" },
+    { "id": "E8", "label": "E8", "enabled": true, "status": "eligible" },
+    { "id": "E9", "label": "E9", "enabled": true, "status": "eligible" },
+    { "id": "E10", "label": "E10", "enabled": true, "status": "eligible" },
+    { "id": "E11", "label": "E11", "enabled": true, "status": "eligible" },
+    { "id": "E12", "label": "E12", "enabled": true, "status": "eligible" },
+    { "id": "E13", "label": "E13", "enabled": true, "status": "eligible" },
+    { "id": "E14", "label": "E14", "enabled": true, "status": "eligible" }
+  ]
+}

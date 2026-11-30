@@ -1,0 +1,351 @@
+[
+  {
+    "type": "card",
+    "card": "weather",
+    "updatedAt": "2026-11-02T09:41:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "nowTempF": 68,
+      "condition": "Partly cloudy",
+      "highF": 74,
+      "lowF": 59,
+      "feelsF": 70,
+      "icon": "partly-day",
+      "humidityPct": 72,
+      "windMph": 8,
+      "curve": [
+        {
+          "time": "2026-11-02T10:00:00-06:00",
+          "tempF": 68,
+          "precipProb": 5,
+          "icon": "partly-day"
+        },
+        {
+          "time": "2026-11-02T11:00:00-06:00",
+          "tempF": 70,
+          "precipProb": 5,
+          "icon": "partly-day"
+        },
+        {
+          "time": "2026-11-02T12:00:00-06:00",
+          "tempF": 72,
+          "precipProb": 10,
+          "icon": "partly-day"
+        },
+        {
+          "time": "2026-11-02T13:00:00-06:00",
+          "tempF": 73,
+          "precipProb": 15,
+          "icon": "cloudy"
+        },
+        {
+          "time": "2026-11-02T14:00:00-06:00",
+          "tempF": 74,
+          "precipProb": 20,
+          "icon": "cloudy"
+        },
+        {
+          "time": "2026-11-02T15:00:00-06:00",
+          "tempF": 74,
+          "precipProb": 40,
+          "icon": "showers-day"
+        },
+        {
+          "time": "2026-11-02T16:00:00-06:00",
+          "tempF": 72,
+          "precipProb": 70,
+          "icon": "rain"
+        },
+        {
+          "time": "2026-11-02T17:00:00-06:00",
+          "tempF": 67,
+          "precipProb": 70,
+          "icon": "thunder"
+        },
+        {
+          "time": "2026-11-02T18:00:00-06:00",
+          "tempF": 65,
+          "precipProb": 60,
+          "icon": "rain"
+        },
+        {
+          "time": "2026-11-02T19:00:00-06:00",
+          "tempF": 64,
+          "precipProb": 30,
+          "icon": "showers-night"
+        },
+        {
+          "time": "2026-11-02T20:00:00-06:00",
+          "tempF": 63,
+          "precipProb": 10,
+          "icon": "partly-night"
+        },
+        {
+          "time": "2026-11-02T21:00:00-06:00",
+          "tempF": 62,
+          "precipProb": 5,
+          "icon": "clear-night"
+        },
+        {
+          "time": "2026-11-02T22:00:00-06:00",
+          "tempF": 61,
+          "precipProb": 0,
+          "icon": "clear-night"
+        }
+      ],
+      "rain": {
+        "start": "2026-11-02T16:00:00-06:00",
+        "end": "2026-11-02T19:00:00-06:00",
+        "peakProb": 70,
+        "label": "Rain 70% · 4–7 pm"
+      }
+    }
+  },
+  {
+    "type": "card",
+    "card": "earnings",
+    "updatedAt": "2026-11-02T00:03:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "today": 37.71,
+      "readyToPayOut": 28.42,
+      "checked": 14,
+      "enabled": 14,
+      "checkedAt": "2026-11-02T00:03:00-06:00",
+      "last7": [
+        {
+          "date": "2026-10-27",
+          "amount": 127.17,
+          "partial": false,
+          "isToday": false
+        },
+        {
+          "date": "2026-10-28",
+          "amount": 157.0,
+          "partial": false,
+          "isToday": false
+        },
+        {
+          "date": "2026-10-29",
+          "amount": 69.08,
+          "partial": false,
+          "isToday": false
+        },
+        {
+          "date": "2026-10-30",
+          "amount": 114.61,
+          "partial": false,
+          "isToday": false
+        },
+        {
+          "date": "2026-10-31",
+          "amount": 39.25,
+          "partial": true,
+          "isToday": false
+        },
+        {
+          "date": "2026-11-01",
+          "amount": 86.35,
+          "partial": false,
+          "isToday": false
+        },
+        {
+          "date": "2026-11-02",
+          "amount": 37.71,
+          "partial": false,
+          "isToday": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "card",
+    "card": "comingUp",
+    "updatedAt": "2026-11-02T09:30:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "canvasAt": "2026-11-02T09:30:00-06:00",
+      "canvasText": null,
+      "rows": [
+        {
+          "kind": "test",
+          "title": "Bio quiz",
+          "meta": "Ch. 7–8 · 10:00 am",
+          "countdown": "1d",
+          "soon": true,
+          "id": "event-assignment-1"
+        },
+        {
+          "kind": "holiday",
+          "title": "Election Day",
+          "meta": "Polls 7 am – 8 pm",
+          "countdown": "1d",
+          "soon": true
+        },
+        {
+          "kind": "school",
+          "title": "Essay draft due",
+          "meta": "ENGL 1102 · 11:59 pm",
+          "countdown": "3d",
+          "soon": false,
+          "id": "event-assignment-2"
+        },
+        {
+          "kind": "birthday",
+          "title": "Marcus’s birthday",
+          "meta": "Turns 21 · Sun, Nov 8",
+          "countdown": "6d",
+          "soon": false
+        },
+        {
+          "kind": "holiday",
+          "title": "Veterans Day",
+          "meta": "Wed, Nov 11",
+          "countdown": "9d",
+          "soon": false
+        },
+        {
+          "kind": "school",
+          "title": "CHEM 1211 lab report 4: titration of a weak acid and strong base",
+          "meta": "CHEM 1211 · Fri, Nov 13",
+          "countdown": "11d",
+          "soon": false,
+          "id": "event-assignment-3"
+        }
+      ]
+    }
+  },
+  {
+    "type": "card",
+    "card": "lights",
+    "updatedAt": "2026-11-02T09:41:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "targetLabel": "Strips",
+      "available": true,
+      "on": true,
+      "brightnessPct": 70,
+      "colorLabel": "Warm white · 2700K",
+      "colorHex": "#ffd3a1",
+      "hueDegrees": 43,
+      "scenes": [
+        {
+          "label": "Focus",
+          "entityId": "scene.focus"
+        },
+        {
+          "label": "Chill",
+          "entityId": "scene.chill"
+        },
+        {
+          "label": "Movie",
+          "entityId": "scene.movie"
+        },
+        {
+          "label": "Sleep",
+          "entityId": "scene.sleep"
+        },
+        {
+          "label": "Night",
+          "entityId": "scene.night"
+        }
+      ],
+      "problem": null,
+      "targetIndex": 0,
+      "targets": [
+        {
+          "label": "Strips",
+          "on": true,
+          "brightnessPct": 70,
+          "colorHex": "#ffd3a1"
+        },
+        {
+          "label": "PC",
+          "on": true,
+          "brightnessPct": 100,
+          "colorHex": "#a970ff"
+        },
+        {
+          "label": "Room",
+          "on": false,
+          "brightnessPct": null,
+          "colorHex": null
+        },
+        {
+          "label": "All",
+          "on": true,
+          "brightnessPct": null,
+          "colorHex": null
+        }
+      ]
+    }
+  },
+  {
+    "type": "card",
+    "card": "media",
+    "updatedAt": "2026-11-02T09:41:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "title": "Nights (Live from the Blonded Radio Session, Extended Cut, Remastered)",
+      "artist": "Frank Ocean",
+      "app": "Spotify",
+      "positionSec": 144,
+      "durationSec": 307,
+      "playing": true,
+      "artDataUri": null
+    }
+  },
+  {
+    "type": "card",
+    "card": "shortcuts",
+    "updatedAt": "2026-11-02T09:41:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "micMuted": false,
+      "sunshadeAvailable": true,
+      "sunshadeOn": true,
+      "focusEndsAt": null,
+      "focusJustEnded": false
+    }
+  },
+  {
+    "type": "card",
+    "card": "repos",
+    "updatedAt": "2026-11-02T07:41:00-06:00",
+    "stale": true,
+    "updatedText": "updated 2h ago",
+    "data": [
+      {
+        "name": "Misc",
+        "meta": "6 untracked · today"
+      },
+      {
+        "name": "bagboostr",
+        "meta": "1 wk"
+      },
+      {
+        "name": "vol ext",
+        "meta": "2 mo"
+      }
+    ]
+  },
+  {
+    "type": "card",
+    "card": "pc",
+    "updatedAt": "2026-11-02T09:41:00-06:00",
+    "stale": false,
+    "updatedText": null,
+    "data": {
+      "cpuPct": 41,
+      "gpuTempC": 48,
+      "freeGb": 212,
+      "online": true
+    }
+  }
+]

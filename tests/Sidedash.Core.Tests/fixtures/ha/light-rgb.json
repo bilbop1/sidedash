@@ -1,0 +1,1 @@
+{"entity_id":"light.all_lights","state":"on","attributes":{"color_mode":"rgb","brightness":255,"color_temp_kelvin":null,"rgb_color":[255,80,70],"hs_color":[3.5,72.5],"friendly_name":"All Lights","supported_color_modes":["color_temp","rgb"]},"last_changed":"2026-11-03T03:10:00+00:00"}

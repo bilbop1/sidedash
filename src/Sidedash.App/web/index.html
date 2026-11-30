@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>Sidedash</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wp" aria-hidden="true"></div>
+<div class="v2" id="dash">
+
+  <!-- Time + weather -->
+  <section class="card wx">
+    <div class="now">
+      <div class="clock-row">
+        <div class="clock-left"><div class="clock num" id="clock">&nbsp;</div><span class="ampm mono" id="ampm"></span></div>
+        <span class="wxi" id="wxIcon"></span>
+      </div>
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+      <div class="date ell" id="date">&nbsp;</div>
+      <div class="cond">
+        <b class="num" id="wxNow">—</b>
+        <dl class="st">
+          <div><dt>Humidity</dt><dd class="mono" id="wxHum">—</dd></div>
+          <div><dt>Wind</dt><dd class="mono" id="wxWind">—</dd></div>
+          <div><dt>Feels</dt><dd class="mono" id="wxFeels">—</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="chart">
+      <div class="hd">
+        <span class="hl">
+          <span>Next 12 hours</span>
+          <span class="hilo-pill mono" id="wxHilo"></span>
+        </span>
+        <span class="mono ell" id="wxMeta"></span>
+      </div>
+      <div class="row hrs mono" id="wxHrs"></div>
+      <div class="row ics" id="wxIcs"></div>
+      <svg id="wxsvg"></svg>
+      <div class="row pops mono" id="wxPops"></div>
+    </div>
+  </section>
+
+  <!-- Earnings -->
+  <section class="card el">
+    <div class="fig">
+      <div class="big num" id="elToday">—</div>
+      <dl class="st">
+        <div><dt>Ready to pay out</dt><dd class="mono" id="elReady">—</dd></div>
+        <div><dt>7d average</dt><dd class="mono" id="elAvg">—</dd></div>
+      </dl>
+    </div>
+    <div class="alert ell" id="elAlert" role="alert"></div>
+    <div class="bars-wrap">
+      <div class="avg-line" id="elAvgLine"></div>
+      <div class="bars" id="elBars"></div>
+    </div>
+    <div class="days mono" id="elDays"></div>
+  </section>
+
+  <!-- Coming up -->
+  <section class="card up">
+    <div class="hd">
+      <span>Coming up</span>
+      <span class="hdr">
+        <span class="mono ell" id="upMeta"></span>
+        <button class="add" data-cmd="dates.open" aria-label="Add date"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      </span>
+    </div>
+    <ul id="upList"></ul>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--school)"></i>School</span>
+      <span><i class="dot" style="background:var(--bday)"></i>Birthdays</span>
+      <span><i class="dot" style="background:var(--hol)"></i>Holidays</span>
+      <span><i class="dot rem"></i>Reminders</span>
+    </div>
+  </section>
+
+  <!-- Lights -->
+  <section class="card lt">
+    <div class="hd">
+      <span class="hl">
+        <span>Lights</span>
+        <button class="tgt mono ell" id="ltTarget" data-cmd="lights.target.next"></button>
+      </span>
+      <span class="hdr">
+        <span class="mono ell" id="ltMeta"></span>
+        <span class="more" id="ltMore"></span>
+        <button class="tog" id="ltTog" data-cmd="lights.toggle" aria-label="Toggle lights"></button>
+      </span>
+    </div>
+    <div class="quick" id="ltQuick"></div>
+    <div class="ctls" id="ltCtls">
+      <div class="sw" id="ltSw"></div>
+      <div class="cur"><span class="ell" id="ltColor"></span><span class="mono" id="ltBri"></span></div>
+      <input type="range" id="ltSlider" min="1" max="100" step="1" value="70" aria-label="Brightness">
+      <div class="scenes-hd">Scenes</div>
+      <div class="scenes" id="ltScenes"></div>
+    </div>
+  </section>
+
+  <!-- Right stack -->
+  <div class="stack" id="rightStack">
+    <section class="card np">
+      <div class="bg" id="npBg"></div>
+      <div class="vid-wrap" id="npVidWrap">
+        <iframe id="npVid" name="npVidFrame" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" tabindex="-1"></iframe>
+        <div class="vid-acts">
+          <button class="vid-btn" id="npVidFs" aria-label="Fullscreen video"><svg class="i" id="npVidFsIcon" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
+          <button class="vid-btn" id="npVidMin" aria-label="Minimize video"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="np-body">
+        <div class="np-top">
+          <div class="art" id="npArt"></div>
+          <div class="meta">
+            <div class="song ell" id="npSong">Nothing playing</div>
+            <div class="by ell" id="npBy"></div>
+            <div class="prog"><i id="npProg"></i></div>
+            <div class="ctl">
+              <span class="btns" id="npBtns">
+                <button class="vid-pop" id="npVidPop" aria-label="Show music video"><svg class="i" viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg></button>
+                <button data-cmd="media.prev" aria-label="Previous"><svg class="i" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg></button>
+                <button class="pp" data-cmd="media.playpause" aria-label="Play or pause"><svg class="i" id="npPP" viewBox="0 0 24 24"></svg></button>
+                <button data-cmd="media.next" aria-label="Next"><svg class="i" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg></button>
+              </span>
+              <span class="mono ell" id="npTime"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Multi-theme audio spectrum visualizer (click bay to cycle themes) -->
+        <div class="viz-bay" id="vizBay" title="Click to switch visualizer theme">
+          <canvas id="vizCanvas"></canvas>
+          <span class="viz-badge" id="vizBadge"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card kc">
+      <div class="keys" id="keys">
+        <button id="kMic" data-cmd="mic.toggle"><i class="led"></i><svg class="i" viewBox="0 0 24 24"></svg><span class="ell">Mute mic</span></button>
+        <button id="kSun" data-cmd="sunshade.toggle"><i class="led"></i><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 4h.01M20 12h.01M12 20h.01M4 12h.01M17.657 6.343h.01M17.657 17.657h.01M6.343 17.657h.01M6.343 6.343h.01"/></svg><span class="ell">Sunshade</span></button>
+        <button id="kFocus" data-cmd="focus.toggle"><i class="led"></i><svg class="i" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg><span class="ell">Focus</span></button>
+        <button id="kShot" data-cmd="screenshot"><i class="led"></i><svg class="i" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span class="ell">Screenshot</span></button>
+      </div>
+    </section>
+
+    <section class="card pc-bar mono">
+      <span class="stat cpu">CPU <b id="pcCpu">—</b></span>
+      <span class="stat gpu">GPU <b id="pcGpu">—</b></span>
+      <span class="stat disk">C: <b id="pcDisk">—</b></span>
+      <span class="stat net" id="pcNetWrap"><i class="net-dot"></i><b id="pcNet">—</b></span>
+    </section>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
