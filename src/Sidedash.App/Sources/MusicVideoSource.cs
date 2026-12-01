@@ -22,7 +22,7 @@ internal sealed class MusicVideoSource : IDisposable
         "lyric", "lyrics", "audio", "karaoke", "reaction", "cover",
         "instrumental", "sped up", "slowed", "reverb", "1 hour", "8d audio", "nightcore",
         "amv", "gmv", "fan made", "fan-made", "fanmade", "rick and morty", "anime", "edit",
-        "og version", "snippet", "unreleased", "livestream", "ig live"
+        "og version", "snippet", "unreleased", "livestream", "ig live", "visualizer", "visualiser"
     ];
 
     private sealed record CachedVideo(string? VideoId, string? VideoTitle, DateTimeOffset ExpiresAt);
