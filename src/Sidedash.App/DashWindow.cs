@@ -111,6 +111,8 @@ internal sealed class DashWindow : Form
             core.Settings.IsPinchZoomEnabled = false;
             core.Settings.IsSwipeNavigationEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
+            try { core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
+            catch (Exception) { }
             core.NewWindowRequested += (_, e) => e.Handled = true;
             core.FrameCreated += (_, e) => AttachYouTubeFrameCleaner(e.Frame);
             core.NavigationStarting += (_, e) =>
@@ -216,14 +218,23 @@ internal sealed class DashWindow : Form
     /// </summary>
     private void ApplyZoom()
     {
+        if (IsDisposed || _web.IsDisposed) return;
         var r = new Native.RECT { Left = _screenBounds.Left, Top = _screenBounds.Top, Right = _screenBounds.Right, Bottom = _screenBounds.Bottom };
         var monitor = Native.MonitorFromRect(ref r, 2 /* MONITOR_DEFAULTTONEAREST */);
         if (Native.GetDpiForMonitor(monitor, 0 /* MDT_EFFECTIVE_DPI */, out var dpi, out _) != 0 || dpi == 0) return;
         _monitorDpi = (int)dpi;
+        if (_web.CoreWebView2 is null) return;
         var windowDpi = Native.GetDpiForWindow(Handle);
         if (windowDpi == 0) return;
         var zoom = (double)dpi / windowDpi;
-        if (Math.Abs(_web.ZoomFactor - zoom) > 0.001) _web.ZoomFactor = zoom;
+        try
+        {
+            if (Math.Abs(_web.ZoomFactor - zoom) > 0.001) _web.ZoomFactor = zoom;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or COMException)
+        {
+            Log.Info($"applyZoom skipped (WebView2 controller unavailable): {ex.Message}");
+        }
     }
 
     /// <summary>Hides the window while the side monitor is absent.</summary>
@@ -362,9 +373,10 @@ internal sealed class DashWindow : Form
               try { window.parent.postMessage(JSON.stringify({ type: 'sdVidEnded' }), '*'); } catch {}
             });
             if (!v.paused && v.readyState >= 3 && v.videoWidth > 0 && v.currentTime > 0) notify();
+            if (hookTimer) { clearInterval(hookTimer); hookTimer = 0; }
           }
+          var hookTimer = setInterval(hookVid, 250);
           hookVid();
-          setInterval(hookVid, 150);
 
           window.addEventListener('message', function(e) {
             if (!e.data || typeof e.data !== 'string') return;

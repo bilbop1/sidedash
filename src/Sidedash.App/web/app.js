@@ -73,14 +73,23 @@
   scheduleClock();
 
   const tickEls = [];
+  let lastSec = -1;
   for (let i = 0; i < 60; i++) tickEls.push($('ticks').appendChild(el('i', i % 5 === 0 ? 'maj' : null)));
   function tickSeconds() {
     if (document.visibilityState !== 'visible') return;
     const s = new Date().getSeconds();
-    for (let i = 0; i < 60; i++) {
-      tickEls[i].classList.toggle('on', i < s);
-      tickEls[i].classList.toggle('cur', i === s);
+    if (s === lastSec) return;
+    if (lastSec === -1 || s !== lastSec + 1) {
+      for (let i = 0; i < 60; i++) {
+        tickEls[i].classList.toggle('on', i < s);
+        tickEls[i].classList.toggle('cur', i === s);
+      }
+    } else {
+      tickEls[lastSec].classList.remove('cur');
+      tickEls[lastSec].classList.add('on');
+      tickEls[s].classList.add('cur');
     }
+    lastSec = s;
   }
   tickSeconds();
   setInterval(tickSeconds, 1000);
@@ -799,7 +808,7 @@
   });
 
   // ---------- Multi-Theme Studio Audio Spectrum Visualizer ----------
-  const VIZ_COLS = 56;
+  const VIZ_COLS = 32;
   const VIZ_THEMES = [
     { id: 'wave', name: 'Dual Wave' },
     { id: 'led', name: 'Retro LED' },
@@ -820,13 +829,39 @@
   const vizPeak = new Float32Array(VIZ_COLS);
   const vizPeakHold = new Float32Array(VIZ_COLS);
   const vizCanvas = $('vizCanvas');
-  const vizCtx = vizCanvas.getContext('2d');
+  const vizCtx = vizCanvas.getContext('2d', { alpha: false }) || vizCanvas.getContext('2d');
   const vizBadge = $('vizBadge');
+  const VIZ_FRAME_MS = 48; // ~20 fps timer-driven paint (zero 60 Hz requestAnimationFrame compositor wake)
   let vizBadgeTimer = 0;
   let vizActive = false;
   let vizLastFrame = 0;
   let vizLastMsgAt = 0;
-  let vizRaf = 0;
+  let vizTimer = 0;
+  let vizCacheW = 0;
+  let vizCacheOuter = null;
+  let vizCacheCore = null;
+  let vizCacheKitt = null;
+  let vizCacheCyan = null;
+  let vizCacheViolet = null;
+
+  function ensureVizGrads(ctx, cw) {
+    if (vizCacheW === cw && vizCacheOuter) return;
+    vizCacheW = cw;
+    vizCacheOuter = makeRainbowGrad(ctx, cw, false);
+    vizCacheCore = makeRainbowGrad(ctx, cw, true);
+    vizCacheKitt = ctx.createLinearGradient(0, 0, cw, 0);
+    vizCacheKitt.addColorStop(0, '#991b1b');
+    vizCacheKitt.addColorStop(0.5, '#ff1e1e');
+    vizCacheKitt.addColorStop(1, '#991b1b');
+    vizCacheCyan = ctx.createLinearGradient(0, 0, cw, 0);
+    vizCacheCyan.addColorStop(0, '#0066ff');
+    vizCacheCyan.addColorStop(0.5, '#00f0ff');
+    vizCacheCyan.addColorStop(1, '#7c3aed');
+    vizCacheViolet = ctx.createLinearGradient(0, 0, cw, 0);
+    vizCacheViolet.addColorStop(0, '#7c3aed');
+    vizCacheViolet.addColorStop(0.5, '#e879f9');
+    vizCacheViolet.addColorStop(1, '#00f0ff');
+  }
 
   function showVizBadge(name) {
     vizBadge.textContent = name;
@@ -875,17 +910,13 @@
     return out;
   }
 
-  function drawMirroredWave(ctx, pts, w, h, grad, alpha, blur) {
+  function drawMirroredWave(ctx, pts, w, h, grad, alpha) {
     const midY = h / 2;
     const n = pts.length;
     if (n < 2) return;
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = grad;
-    if (blur > 0) {
-      ctx.shadowColor = 'rgba(168, 85, 247, 0.35)';
-      ctx.shadowBlur = blur;
-    }
     ctx.beginPath();
     // Top half (left -> right)
     ctx.moveTo(pts[0].x, midY);
@@ -910,7 +941,7 @@
     ctx.restore();
   }
 
-  function drawSmoothStroke(ctx, pts, midY, dir, strokeStyle, lineWidth, alpha, blur) {
+  function drawSmoothStroke(ctx, pts, midY, dir, strokeStyle, lineWidth, alpha) {
     const n = pts.length;
     if (n < 2) return;
     ctx.save();
@@ -919,10 +950,6 @@
     ctx.lineWidth = lineWidth;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (blur > 0) {
-      ctx.shadowColor = 'rgba(255,255,255,0.55)';
-      ctx.shadowBlur = blur;
-    }
     ctx.beginPath();
     ctx.moveTo(pts[0].x, midY + dir * pts[0].y);
     for (let i = 0; i < n - 1; i++) {
@@ -938,11 +965,13 @@
     ctx.restore();
   }
 
-  function paintVizFrame(ts) {
-    const dt = vizLastFrame ? Math.min(0.05, (ts - vizLastFrame) / 1000) : 0.016;
+  function paintVizFrame() {
+    vizTimer = 0;
+    const ts = performance.now();
+    const dt = vizLastFrame ? Math.min(0.10, (ts - vizLastFrame) / 1000) : 0.05;
     vizLastFrame = ts;
 
-    if (webview && vizActive && vizLastMsgAt && (ts - vizLastMsgAt) > 220) {
+    if (webview && vizActive && vizLastMsgAt && (ts - vizLastMsgAt) > 280) {
       vizActive = false;
       vizTarget.fill(0);
     }
@@ -983,15 +1012,15 @@
     }
     energy /= VIZ_COLS;
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
     const cw = vizCanvas.clientWidth || 360;
     const ch = vizCanvas.clientHeight || 86;
-    if (vizCanvas.width !== Math.round(cw * dpr) || vizCanvas.height !== Math.round(ch * dpr)) {
-      vizCanvas.width = Math.round(cw * dpr);
-      vizCanvas.height = Math.round(ch * dpr);
+    if (vizCanvas.width !== cw || vizCanvas.height !== ch) {
+      vizCanvas.width = cw;
+      vizCanvas.height = ch;
     }
-    vizCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    vizCtx.clearRect(0, 0, cw, ch);
+    ensureVizGrads(vizCtx, cw);
+    vizCtx.fillStyle = '#121212';
+    vizCtx.fillRect(0, 0, cw, ch);
 
     const midY = ch * 0.5;
     const isFs = dashEl.classList.contains('vid-open') && dashEl.classList.contains('vid-fs');
@@ -1009,8 +1038,8 @@
       vizCtx.moveTo(0, Math.round(midY) + 0.5); vizCtx.lineTo(cw, Math.round(midY) + 0.5);
       vizCtx.stroke();
 
-      const outerGrad = makeRainbowGrad(vizCtx, cw, false);
-      const coreGrad = makeRainbowGrad(vizCtx, cw, true);
+      const outerGrad = vizCacheOuter;
+      const coreGrad = vizCacheCore;
       const nodes = isFs ? 34 : 24;
       const maxAmp = (ch * 0.5) - 3;
       const gO = groupBands(vizOuter, nodes);
@@ -1022,14 +1051,13 @@
         innerPts.push({ x: Math.min(1, t + 0.012) * cw, y: gI[i] * maxAmp });
       }
       if (anyMoving) {
-        drawMirroredWave(vizCtx, outerPts, cw, ch, outerGrad, 0.28, 16);
-        drawMirroredWave(vizCtx, innerPts, cw, ch, coreGrad, 0.94, 4);
+        drawMirroredWave(vizCtx, outerPts, cw, ch, outerGrad, 0.30);
+        drawMirroredWave(vizCtx, innerPts, cw, ch, coreGrad, 0.94);
+        drawSmoothStroke(vizCtx, outerPts, midY, -1, outerGrad, 1.3, 0.50);
+        drawSmoothStroke(vizCtx, outerPts, midY, 1, outerGrad, 1.3, 0.50);
         vizCtx.save();
-        vizCtx.globalCompositeOperation = 'screen';
-        drawSmoothStroke(vizCtx, outerPts, midY, -1, outerGrad, 1.1, 0.42, 4);
-        drawSmoothStroke(vizCtx, outerPts, midY, 1, outerGrad, 1.1, 0.42, 4);
         vizCtx.strokeStyle = outerGrad;
-        vizCtx.globalAlpha = Math.min(0.26, 0.08 + energy * 0.35);
+        vizCtx.globalAlpha = Math.min(0.28, 0.08 + energy * 0.35);
         vizCtx.lineWidth = 1;
         vizCtx.beginPath(); vizCtx.moveTo(0, midY); vizCtx.lineTo(cw, midY); vizCtx.stroke();
         vizCtx.restore();
@@ -1060,7 +1088,6 @@
           vizCtx.fillRect(x, y, bw, bh);
         }
       }
-      vizCtx.shadowBlur = 0;
     } else if (theme === 'pills') {
       // Mirrored Center-Out Rainbow Pills
       const cols = isFs ? 52 : 34;
@@ -1075,18 +1102,13 @@
         const bh = lvl > 0.02 ? Math.max(6, lvl * (ch - 14)) : 3;
         const x = padX + c * step + (step - bw) * 0.5;
         const y = midY - bh * 0.5;
-        if (lvl > 0.02) {
-          vizCtx.fillStyle = '#ff1a1a';
-        } else {
-          vizCtx.fillStyle = 'rgba(255,26,26,0.18)';
-        }
+        vizCtx.fillStyle = lvl > 0.02 ? '#ff1a1a' : 'rgba(255,26,26,0.18)';
         vizCtx.beginPath();
         vizCtx.roundRect(x, y, bw, bh, bw * 0.5);
         vizCtx.fill();
       }
-      vizCtx.shadowBlur = 0;
     } else if (theme === 'kitt2008') {
-      // Knight Rider: crimson laser oscilloscope wave (clean, no center glow orb)
+      // Knight Rider: crimson laser oscilloscope wave (zero shadowBlur passes)
       const gL = groupBands(vizOuter, isFs ? 44 : 28);
       const pts = [];
       for (let i = 0; i < gL.length; i++) {
@@ -1094,18 +1116,18 @@
         const win = Math.sin(t * Math.PI);
         pts.push({ x: t * cw, y: gL[i] * ((ch * 0.5) - 5) * (0.25 + 0.75 * win) });
       }
-      const cg = vizCtx.createLinearGradient(0, 0, cw, 0);
-      cg.addColorStop(0, '#991b1b'); cg.addColorStop(0.5, '#ff1e1e'); cg.addColorStop(1, '#991b1b');
       if (anyMoving) {
-        drawMirroredWave(vizCtx, pts, cw, ch, cg, 0.35, 10);
-        drawSmoothStroke(vizCtx, pts, midY, -1, '#ff4d4d', 1.6, 0.95, 6);
-        drawSmoothStroke(vizCtx, pts, midY, 1, '#ff4d4d', 1.6, 0.95, 6);
+        drawMirroredWave(vizCtx, pts, cw, ch, vizCacheKitt, 0.36);
+        drawSmoothStroke(vizCtx, pts, midY, -1, 'rgba(255,40,40,0.28)', 4.5, 1);
+        drawSmoothStroke(vizCtx, pts, midY, 1, 'rgba(255,40,40,0.28)', 4.5, 1);
+        drawSmoothStroke(vizCtx, pts, midY, -1, '#ff4d4d', 1.6, 0.95);
+        drawSmoothStroke(vizCtx, pts, midY, 1, '#ff4d4d', 1.6, 0.95);
       }
       vizCtx.strokeStyle = 'rgba(255, 60, 60, 0.45)';
       vizCtx.lineWidth = 1;
       vizCtx.beginPath(); vizCtx.moveTo(0, midY); vizCtx.lineTo(cw, midY); vizCtx.stroke();
     } else if (theme === 'future') {
-      // Orbital Pulse: sleek futuristic twin-phase cyan/violet plasma arcs + horizon scanline + beat sparks
+      // Orbital Pulse: twin-phase cyan/violet plasma arcs + horizon scanline + beat sparks
       const nodes = isFs ? 36 : 24;
       const gO = groupBands(vizOuter, nodes);
       const gP = groupBands(vizPeak, nodes);
@@ -1133,16 +1155,11 @@
       }
 
       if (anyMoving) {
-        const gCyan = vizCtx.createLinearGradient(0, 0, cw, 0);
-        gCyan.addColorStop(0, '#0066ff'); gCyan.addColorStop(0.5, '#00f0ff'); gCyan.addColorStop(1, '#7c3aed');
-        const gViolet = vizCtx.createLinearGradient(0, 0, cw, 0);
-        gViolet.addColorStop(0, '#7c3aed'); gViolet.addColorStop(0.5, '#e879f9'); gViolet.addColorStop(1, '#00f0ff');
-
-        drawMirroredWave(vizCtx, ptsA, cw, ch, gCyan, 0.24, 10);
-        drawSmoothStroke(vizCtx, ptsA, midY, -1, gCyan, 1.8, 0.95, 0);
-        drawSmoothStroke(vizCtx, ptsA, midY, 1, gCyan, 1.8, 0.95, 0);
-        drawSmoothStroke(vizCtx, ptsB, midY, -1, gViolet, 1.2, 0.65, 0);
-        drawSmoothStroke(vizCtx, ptsB, midY, 1, gViolet, 1.2, 0.65, 0);
+        drawMirroredWave(vizCtx, ptsA, cw, ch, vizCacheCyan, 0.26);
+        drawSmoothStroke(vizCtx, ptsA, midY, -1, vizCacheCyan, 1.8, 0.95);
+        drawSmoothStroke(vizCtx, ptsA, midY, 1, vizCacheCyan, 1.8, 0.95);
+        drawSmoothStroke(vizCtx, ptsB, midY, -1, vizCacheViolet, 1.2, 0.65);
+        drawSmoothStroke(vizCtx, ptsB, midY, 1, vizCacheViolet, 1.2, 0.65);
 
         // Floating peak-hold energy sparks above & below the arc
         vizCtx.fillStyle = '#e0f2fe';
@@ -1162,16 +1179,16 @@
       vizCtx.beginPath(); vizCtx.moveTo(0, midY); vizCtx.lineTo(cw, midY); vizCtx.stroke();
     }
 
-    if (vizActive || anyMoving) {
-      vizRaf = requestAnimationFrame(paintVizFrame);
+    if (anyMoving || vizActive) {
+      if (!vizTimer) vizTimer = setTimeout(paintVizFrame, (webview && vizActive) ? 300 : VIZ_FRAME_MS);
     } else {
-      vizRaf = 0;
       vizLastFrame = 0;
     }
   }
 
   function kickViz() {
-    if (!vizRaf) vizRaf = requestAnimationFrame(paintVizFrame);
+    if (vizTimer) { clearTimeout(vizTimer); vizTimer = 0; }
+    paintVizFrame();
   }
 
   function onSpectrum(msg) {
@@ -1179,8 +1196,10 @@
     vizLastMsgAt = performance.now();
     const b = msg.bands;
     if (Array.isArray(b)) {
+      const len = b.length;
       for (let i = 0; i < VIZ_COLS; i++) {
-        vizTarget[i] = isNum(b[i]) ? Math.max(0, Math.min(1, b[i])) : 0;
+        const src = len > 0 ? b[Math.min(len - 1, Math.floor((i * len) / VIZ_COLS))] : 0;
+        vizTarget[i] = isNum(src) ? Math.max(0, Math.min(1, src)) : 0;
       }
     }
     kickViz();

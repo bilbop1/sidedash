@@ -140,6 +140,7 @@ internal sealed class TrayHost : ApplicationContext
         if (_exiting || dash.RecreatingHandle || !ReferenceEquals(dash, _dash)) return;
         Log.Info("dash window was destroyed (Explorer restart?), rebuilding");
         _input.Suspend();
+        Bridge.Detach();
         _dash = null;
         _ui.Post(_ => { dash.Dispose(); _recreate.Start(); }, null);
     }
@@ -168,6 +169,7 @@ internal sealed class TrayHost : ApplicationContext
         _lastRebuild = DateTime.UtcNow;
         Log.Info("rebuilding the dash after a WebView2 browser crash");
         _input.Suspend();
+        Bridge.Detach();
         _dash = null;
         dash.Close();
         dash.Dispose();
