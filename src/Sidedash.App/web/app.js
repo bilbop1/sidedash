@@ -266,8 +266,292 @@
   }
   addEventListener('resize', () => { if (lastWx) drawStrip(Array.isArray(lastWx.curve) ? lastWx.curve : []); });
 
-  // ---------- earnings ----------
+  // ---------- emulated stream deck + on-demand earnings flip ----------
+  const DECK_ICONS = {
+    gamepad: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>',
+    moon: '<svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    projector: '<svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="15" cy="12" r="2.5"/><path d="M6 12h4M5 17v2M19 17v2"/></svg>',
+    ac: '<svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/></svg>',
+    dim: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
+    clip: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>',
+    headset: '<svg viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3ZM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+    guide: '<svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>',
+    sync: '<svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+    sunon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M1 12h3M20 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/></svg>',
+    sparkle: '<svg viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
+    clean: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M9 12h6"/></svg>',
+    volume: '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+  };
+
+  const DECK_PAGES = {
+    1: [
+      { id: 'ps5_gaming', title: 'Game Mode', icon: 'gamepad', color: '#38bdf8', defSub: 'Standby' },
+      { id: 'bedtime', title: 'Bedtime', icon: 'moon', color: '#fb923c', defSub: 'All Off' },
+      { id: 'projector', title: 'Projector', icon: 'projector', color: '#c084fc', defSub: 'HUD' },
+      { id: 'ac_quiet', title: 'AC Quiet', icon: 'ac', color: '#38bdf8', defSub: 'Auto' },
+      { id: 'dim_screens', title: 'Dim', icon: 'dim', color: '#34d399', defSub: '100%' },
+      { id: 'quickrec', title: 'QuickRec', icon: 'clip', color: '#f87171', defSub: 'Clip' },
+      { id: 'headset', title: 'Audio Out', icon: 'headset', color: '#f472b6', defSub: 'Switch' },
+      { id: 'fleet_health', title: 'Fleet', icon: 'pulse', color: '#34d399', defSub: 'Check' }
+    ],
+    2: [
+      { id: 'daily_guide', title: 'Dashboard', icon: 'guide', color: '#38bdf8', defSub: 'Local' },
+      { id: 'wake_mouse', title: 'Wake Mouse', icon: 'sync', color: '#60a5fa', defSub: 'KVM' },
+      { id: 'all_lights_on', title: 'All On', icon: 'sunon', color: '#fbbf24', defSub: 'Morning' },
+      { id: 'ambient_scene', title: 'Ambient', icon: 'sparkle', color: '#f472b6', defSub: 'Scene' },
+      { id: 'clean_desk', title: 'Clean Desk', icon: 'clean', color: '#c084fc', defSub: 'Rec Mode' },
+      { id: 'soundboard', title: 'SFX', icon: 'volume', color: '#fb923c', defSub: 'Sound' },
+      { id: 'reload_dash', title: 'Reload', icon: 'refresh', color: '#34d399', defSub: 'SideDash' },
+      { id: 'lock_fleet', title: 'Lock All', icon: 'lock', color: '#f87171', defSub: 'Workstation' }
+    ]
+  };
+
+  let deckPage = 1;
+  let deckShowingEarnings = false;
+  let deckDefaultApplied = false;
+  let deckReturnTimer = null;
+  let deckToastTimer = null;
+  let deckFiringId = '';
+  let lastDeckState = null;
+
+  function setDeckView(showEarnings) {
+    deckShowingEarnings = !!showEarnings;
+    const card = $('elCard');
+    if (card) card.classList.toggle('deck-mode', !deckShowingEarnings);
+    clearTimeout(deckReturnTimer);
+    if (deckShowingEarnings) {
+      armEarningsAutoReturn();
+    } else if (isEarningsRevealed()) {
+      lockEarnings();
+    }
+  }
+
+  function armEarningsAutoReturn() {
+    clearTimeout(deckReturnTimer);
+    if (lastDeckState && lastDeckState.defaultDeckView === false) return;
+    deckReturnTimer = setTimeout(() => {
+      if (deckShowingEarnings && !isEarningsRevealed()) {
+        setDeckView(false);
+      } else if (deckShowingEarnings) {
+        armEarningsAutoReturn();
+      }
+    }, 20000);
+  }
+
+  function showDeckToast(text, isErr) {
+    const lbl = $('deckLbl');
+    if (!lbl) return;
+    clearTimeout(deckToastTimer);
+    lbl.textContent = text;
+    lbl.classList.toggle('toast', !isErr);
+    lbl.classList.toggle('toast-err', !!isErr);
+    deckToastTimer = setTimeout(() => {
+      lbl.textContent = deckPage === 1 ? 'Stream Deck' : 'Stream Deck · Page 2';
+      lbl.classList.remove('toast', 'toast-err');
+    }, 3400);
+  }
+
+  function tileLive(id) {
+    const b = (lastDeckState && lastDeckState.bridge) || {};
+    const a = (lastDeckState && lastDeckState.audio) || {};
+    if (id === 'ps5_gaming') {
+      const g = b.gaming || {};
+      return { sub: g.label || 'Standby', on: !!g.active };
+    }
+    if (id === 'projector') {
+      const p = b.projector || {};
+      return { sub: p.label || 'HUD', on: !!p.on };
+    }
+    if (id === 'ac_quiet') {
+      const ac = b.ac || {};
+      return { sub: ac.label || 'Auto', on: !!ac.quiet };
+    }
+    if (id === 'dim_screens') {
+      const m = b.monitors || {};
+      return { sub: m.label || '100%', on: !!m.dimmed };
+    }
+    if (id === 'headset') {
+      return { sub: a.label || 'Switch', on: !!a.isHeadset };
+    }
+    if (id === 'fleet_health') {
+      const f = b.fleet || {};
+      const color = f.fail > 0 ? '#f87171' : (f.warn > 0 ? '#fbbf24' : '#34d399');
+      return { sub: f.label || 'Check', on: (f.total || 0) > 0, color };
+    }
+    return { sub: null, on: false };
+  }
+
+  function drawDeckGrid() {
+    const grid = $('deckGrid');
+    if (!grid) return;
+    const p1 = $('deckP1'), p2 = $('deckP2');
+    if (p1) p1.classList.toggle('sel', deckPage === 1);
+    if (p2) p2.classList.toggle('sel', deckPage === 2);
+
+    const lbl = $('deckLbl');
+    if (lbl && !lbl.classList.contains('toast') && !lbl.classList.contains('toast-err')) {
+      lbl.textContent = deckPage === 1 ? 'Stream Deck' : 'Stream Deck · Page 2';
+    }
+
+    const dot = $('deckDot');
+    if (dot) {
+      const f = (lastDeckState && lastDeckState.bridge && lastDeckState.bridge.fleet) || {};
+      dot.classList.toggle('fail', (f.fail || 0) > 0);
+      dot.classList.toggle('warn', !(f.fail > 0) && (f.warn || 0) > 0);
+    }
+
+    grid.textContent = '';
+    const items = DECK_PAGES[deckPage] || DECK_PAGES[1];
+    items.forEach(item => {
+      const live = tileLive(item.id);
+      const col = live.color || item.color;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dkey' + (live.on ? ' on' : '') + (deckFiringId === item.id ? ' firing' : '');
+      btn.style.setProperty('--kc', col);
+      btn.innerHTML =
+        '<i class="dkey-led"></i>' +
+        '<span class="dkey-ico">' + (DECK_ICONS[item.icon] || '') + '</span>' +
+        '<span class="dkey-ttl ell">' + item.title + '</span>' +
+        '<span class="dkey-sub mono ell">' + (live.sub || item.defSub) + '</span>';
+      btn.addEventListener('click', ev => {
+        ev.stopPropagation();
+        deckFiringId = item.id;
+        btn.classList.add('firing');
+        showDeckToast(item.title + '...', false);
+        send('deck.action', { id: item.id });
+        setTimeout(() => {
+          if (deckFiringId === item.id) deckFiringId = '';
+          btn.classList.remove('firing');
+        }, 420);
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderDeck(msg) {
+    lastDeckState = msg && msg.data ? msg.data : null;
+    if (!deckDefaultApplied && lastDeckState && typeof lastDeckState.defaultDeckView === 'boolean') {
+      deckDefaultApplied = true;
+      setDeckView(!lastDeckState.defaultDeckView);
+    }
+    drawDeckGrid();
+  }
+
+  function renderDeckToast(msg) {
+    const d = msg && msg.data;
+    if (!d || !d.message) return;
+    showDeckToast(d.message, d.ok === false);
+  }
+
+  if ($('deckP1')) $('deckP1').addEventListener('click', e => { e.stopPropagation(); deckPage = 1; drawDeckGrid(); });
+  if ($('deckP2')) $('deckP2').addEventListener('click', e => { e.stopPropagation(); deckPage = 2; drawDeckGrid(); });
+  if ($('deckToEarn')) $('deckToEarn').addEventListener('click', e => { e.stopPropagation(); setDeckView(true); });
+  if ($('earnToDeck')) $('earnToDeck').addEventListener('click', e => { e.stopPropagation(); setDeckView(false); });
+  drawDeckGrid();
+
+  // ---------- earnings (censored by default; 3 clicks reveals for 10s; click bars to inspect days) ----------
   const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  const EL_REVEAL_MS = 10000;
+  const EL_TAP_WINDOW_MS = 2500;
+  let lastEarningsMsg = null;
+  let elRevealedUntil = 0;
+  let elSelectedDate = null;
+  let elTapCount = 0;
+  let elTapResetTimer = null;
+  let elRevealTick = null;
+
+  function isEarningsRevealed() {
+    return Date.now() < elRevealedUntil;
+  }
+
+  function updateEarningsPrivacyUi() {
+    const card = $('elCard');
+    if (!card) return;
+    const revealed = isEarningsRevealed();
+    card.classList.toggle('revealed', revealed);
+    card.classList.toggle('masked', !revealed);
+
+    const pips = $('elPips') ? $('elPips').querySelectorAll('i') : [];
+    pips.forEach((p, idx) => p.classList.toggle('lit', !revealed && idx < elTapCount));
+
+    const bar = $('elTimerBar');
+    const cd = $('elCd');
+    if (revealed) {
+      const remMs = Math.max(0, elRevealedUntil - Date.now());
+      const pct = Math.max(0, Math.min(100, (remMs / EL_REVEAL_MS) * 100));
+      if (bar) bar.style.width = pct.toFixed(1) + '%';
+      if (cd) cd.textContent = Math.ceil(remMs / 1000) + 's';
+    } else {
+      if (bar) bar.style.width = '0%';
+      if (cd) cd.textContent = '';
+    }
+  }
+
+  function lockEarnings() {
+    elRevealedUntil = 0;
+    elSelectedDate = null;
+    elTapCount = 0;
+    clearTimeout(elTapResetTimer);
+    clearInterval(elRevealTick);
+    elRevealTick = null;
+    updateEarningsPrivacyUi();
+    if (lastEarningsMsg) renderEarnings(lastEarningsMsg);
+  }
+
+  function unlockEarningsFor10s() {
+    elTapCount = 0;
+    elSelectedDate = null;
+    clearTimeout(elTapResetTimer);
+    elRevealedUntil = Date.now() + EL_REVEAL_MS;
+    updateEarningsPrivacyUi();
+    if (lastEarningsMsg) renderEarnings(lastEarningsMsg);
+    clearInterval(elRevealTick);
+    elRevealTick = setInterval(() => {
+      if (!isEarningsRevealed()) {
+        lockEarnings();
+      } else {
+        updateEarningsPrivacyUi();
+      }
+    }, 100);
+  }
+
+  if ($('elPriv')) {
+    $('elPriv').addEventListener('click', (e) => {
+      if (!isEarningsRevealed()) return;
+      e.stopPropagation();
+      lockEarnings();
+    });
+  }
+
+  if ($('elCard')) {
+    $('elCard').addEventListener('click', () => {
+      if (!deckShowingEarnings) return;
+      armEarningsAutoReturn();
+      if (isEarningsRevealed()) return;
+      elTapCount += 1;
+      clearTimeout(elTapResetTimer);
+      if (elTapCount >= 3) {
+        unlockEarningsFor10s();
+      } else {
+        updateEarningsPrivacyUi();
+        elTapResetTimer = setTimeout(() => {
+          elTapCount = 0;
+          updateEarningsPrivacyUi();
+        }, EL_TAP_WINDOW_MS);
+      }
+    });
+  }
+
+  function formatShortDate(iso) {
+    const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || '');
+    if (!m) return iso || '';
+    const dt = new Date(+m[1], +m[2] - 1, +m[3]);
+    return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }
 
   function earningsProblem(msg) {
     const d = msg.data;
@@ -285,28 +569,48 @@
   }
 
   function renderEarnings(msg) {
+    lastEarningsMsg = msg;
     const d = msg.data;
     const problem = earningsProblem(msg);
     $('elAlert').textContent = problem;
-    $('elToday').parentNode.parentNode.classList.toggle('bad', !!problem);
+    if ($('elCard')) $('elCard').classList.toggle('bad', !!problem);
+    updateEarningsPrivacyUi();
     if (!d) return;
 
+    const revealed = isEarningsRevealed();
+    const days = Array.isArray(d.last7) ? d.last7 : [];
+    const selDay = revealed && elSelectedDate ? days.find(x => x.date === elSelectedDate) : null;
+
+    const dayTag = $('elDayTag');
+    if (dayTag) {
+      if (revealed && selDay && !selDay.isToday) {
+        dayTag.textContent = formatShortDate(selDay.date);
+        dayTag.classList.add('show');
+      } else {
+        dayTag.textContent = '';
+        dayTag.classList.remove('show');
+      }
+    }
+
+    const displayAmt = selDay ? selDay.amount : d.today;
     const bigEl = $('elToday');
     bigEl.textContent = '';
-    if (isNum(d.today)) {
-      const parts = d.today.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split('.');
+    if (!revealed) {
+      bigEl.appendChild(document.createTextNode('$•••'));
+      bigEl.appendChild(el('span', 'cents', '.••'));
+    } else if (isNum(displayAmt)) {
+      const parts = displayAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split('.');
       bigEl.appendChild(document.createTextNode('$' + parts[0]));
       bigEl.appendChild(el('span', 'cents', '.' + parts[1]));
     } else {
       bigEl.textContent = '—';
     }
 
-    $('elReady').textContent = money(d.readyToPayOut);
+    $('elReady').textContent = revealed ? money(d.readyToPayOut) : '$••••';
 
-    const days = Array.isArray(d.last7) ? d.last7 : [];
     const total = days.reduce((t, x) => t + (isNum(x.amount) ? x.amount : 0), 0);
     const avg = days.length ? total / days.length : null;
-    $('elAvg').textContent = avg != null ? money(avg) : '—';
+    $('elAvg').textContent = revealed ? (avg != null ? money(avg) : '—') : '$•••';
 
     const max = Math.max.apply(null, days.map(x => isNum(x.amount) ? x.amount : 0).concat([0]));
     const avgLine = $('elAvgLine');
@@ -320,13 +624,24 @@
     const bars = $('elBars'), labels = $('elDays');
     bars.textContent = ''; labels.textContent = '';
     days.forEach(x => {
-      const b = el('i', x.isToday ? 'today' : '');
+      const isSel = !!(selDay && selDay.date === x.date && !x.isToday);
+      const b = el('i', (x.isToday ? 'today ' : '') + (isSel ? 'sel' : ''));
       const pct = max > 0 && isNum(x.amount) ? Math.max(6, x.amount / max * 100) : 6;
       b.style.height = pct + '%';
+
+      const onPickDay = (e) => {
+        if (!isEarningsRevealed()) return;
+        e.stopPropagation();
+        elSelectedDate = (elSelectedDate === x.date || x.isToday) ? null : x.date;
+        renderEarnings(lastEarningsMsg);
+      };
+      b.addEventListener('click', onPickDay);
       bars.appendChild(b);
+
       const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x.date || '');
       const wd = m ? DOW[new Date(+m[1], +m[2] - 1, +m[3]).getDay()] : '';
-      const s = el('span', (x.isToday ? 'today ' : '') + (x.partial ? 'part' : ''), wd);
+      const s = el('span', (x.isToday ? 'today ' : '') + (x.partial ? 'part ' : '') + (isSel ? 'sel' : ''), wd);
+      s.addEventListener('click', onPickDay);
       labels.appendChild(s);
     });
   }
@@ -1401,7 +1716,7 @@
 
   // ---------- dispatch ----------
   const RENDER = {
-    weather: renderWeather, earnings: renderEarnings, comingUp: renderComingUp,
+    weather: renderWeather, deck: renderDeck, deckToast: renderDeckToast, earnings: renderEarnings, comingUp: renderComingUp,
     lights: renderLights, media: renderMedia, musicVideo: renderMusicVideo, shortcuts: renderShortcuts, pc: renderPc
   };
 

@@ -66,4 +66,22 @@ public sealed record SidedashConfig
         "Oculus",
         "Virtual Desktop",
     ];
+
+    /// <summary>When true, the top-right card opens on the 2-page Emulated Stream Deck (click '$' to peek Earnings).</summary>
+    public bool DeckDefaultView { get; init; } = true;
+
+    /// <summary>Optional local HTTP bridge base URL (e.g. "http://127.0.0.1:16086") serving /api/deck-state and /api/deck-action.</summary>
+    public string DeckBridgeBaseUrl { get; init; } = "";
+
+    /// <summary>Global hotkey sent by the Deck "QuickRec" tile (empty disables).</summary>
+    public string QuickRecHotkey { get; init; } = "Ctrl+Alt+R";
+
+    /// <summary>Optional Home Assistant script name invoked by the Deck "Bedtime" tile (e.g. "house_all_off").</summary>
+    public string DeckBedtimeScript { get; init; } = "";
+
+    /// <summary>Optional Home Assistant script name invoked by the Deck "All On" tile (e.g. "house_all_on").</summary>
+    public string DeckAllLightsOnScript { get; init; } = "";
+
+    /// <summary>Optional Home Assistant input_boolean or scene entity invoked by the Deck "Ambient" tile.</summary>
+    public string DeckSceneToggleEntity { get; init; } = "";
 }

@@ -57,12 +57,15 @@ internal sealed class SourceHost : IDisposable
         var spectrum = new SpectrumSource(host.Bridge);
         var shortcuts = new ShortcutsSource(_env, Ha, host.OpenSettings);
         shortcuts.Register(host.Router);
-        _owned.AddRange([weather, _earnings, _comingUp.Poller, pc, pcSource, _lights.Poller, media, musicVideo, musicLights, spectrum, shortcuts, _reminders, _push]);
+        var deck = new DeckSource(_env, Ha, _lights.Poller.Kick);
+        deck.Register(host.Router);
+        _owned.AddRange([weather, _earnings, _comingUp.Poller, pc, pcSource, _lights.Poller, media, musicVideo, musicLights, spectrum, shortcuts, deck.Poller, _reminders, _push]);
         host.SettingsRequested += ShowSettings;
         host.DatesRequested += ShowDates;
         _ = media.Start();
         spectrum.Start();
         shortcuts.Start();
+        deck.Poller.Start();
 
         weather.Start();
         _earnings.Start();
