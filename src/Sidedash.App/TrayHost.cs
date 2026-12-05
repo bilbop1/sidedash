@@ -241,6 +241,19 @@ internal sealed class TrayHost : ApplicationContext
 
     private async void OnPageCommand(string cmd, JsonElement args)
     {
+        if (string.Equals(cmd, "t3.open", StringComparison.Ordinal))
+        {
+            var isRemoteTarget = args.ValueKind == JsonValueKind.Object
+                && args.TryGetProperty("target", out var tgt)
+                && tgt.ValueKind == JsonValueKind.String
+                && string.Equals(tgt.GetString(), "mac", StringComparison.OrdinalIgnoreCase);
+            if (!isRemoteTarget)
+            {
+                _clickCheck.Stop();
+                await Router.Handle(cmd, args);
+                return;
+            }
+        }
         // A click that produced the command may have pulled the foreground; give it back right away
         // and again after the handler, which may have awaited I/O. The event time is the forwarded click
         // when there was one just now, else "the last second".

@@ -59,13 +59,19 @@ internal sealed class SourceHost : IDisposable
         shortcuts.Register(host.Router);
         var deck = new DeckSource(_env, Ha, _lights.Poller.Kick);
         deck.Register(host.Router);
-        _owned.AddRange([weather, _earnings, _comingUp.Poller, pc, pcSource, _lights.Poller, media, musicVideo, musicLights, spectrum, shortcuts, deck.Poller, _reminders, _push]);
+        var t3Sessions = new T3SessionsSource(_env, host.FocusAppByProcessName);
+        t3Sessions.Register(host.Router);
+        var teleprompter = new TeleprompterSource(_env, Ha, _lights.Poller.Kick);
+        teleprompter.Register(host.Router);
+        _owned.AddRange([weather, _earnings, _comingUp.Poller, t3Sessions.Poller, teleprompter.Poller, pc, pcSource, _lights.Poller, media, musicVideo, musicLights, spectrum, shortcuts, deck.Poller, _reminders, _push]);
         host.SettingsRequested += ShowSettings;
         host.DatesRequested += ShowDates;
         _ = media.Start();
         spectrum.Start();
         shortcuts.Start();
         deck.Poller.Start();
+        t3Sessions.Poller.Start();
+        teleprompter.Poller.Start();
 
         weather.Start();
         _earnings.Start();

@@ -646,6 +646,226 @@
     });
   }
 
+  // ---------- optional T3 sessions switcher (activates automatically when T3SessionsUrl is configured) ----------
+  const T3_TARGET_KEY = 'sidedash_t3_target';
+  const T3_PAGE_SIZE = 14;
+  let lastT3Data = null;
+  let t3Enabled = false;
+  let t3UserChoseDates = false;
+  let t3Filter = 'all';
+  let t3Target = 'pc';
+  try {
+    const saved = localStorage.getItem(T3_TARGET_KEY);
+    if (saved === 'pc' || saved === 'mac') t3Target = saved;
+  } catch {}
+  let t3Limit = T3_PAGE_SIZE;
+  let lastT3Sig = '';
+
+  function setUpCardMode(showT3) {
+    const card = $('upCard');
+    if (card) card.classList.toggle('t3-mode', !!showT3);
+    if ($('upToT3')) $('upToT3').classList.toggle('hide', !t3Enabled);
+  }
+  if ($('t3ToUp')) $('t3ToUp').addEventListener('click', () => { t3UserChoseDates = true; setUpCardMode(false); });
+  if ($('upToT3')) $('upToT3').addEventListener('click', () => { t3UserChoseDates = false; setUpCardMode(true); });
+
+  function syncT3DestUi() {
+    const wrap = $('t3Dest');
+    if (!wrap) return;
+    wrap.querySelectorAll('button[data-dest]').forEach(btn => {
+      btn.classList.toggle('sel', btn.dataset.dest === t3Target);
+    });
+  }
+  syncT3DestUi();
+
+  if ($('t3Dest')) {
+    $('t3Dest').addEventListener('click', e => {
+      const b = e.target.closest('button[data-dest]');
+      if (!b) return;
+      const next = b.dataset.dest === 'mac' ? 'mac' : 'pc';
+      if (next === t3Target) return;
+      t3Target = next;
+      try { localStorage.setItem(T3_TARGET_KEY, t3Target); } catch {}
+      syncT3DestUi();
+    });
+  }
+
+  function t3DayBucket(tsSec) {
+    if (!tsSec) return '';
+    const d = new Date(tsSec * 1000);
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startItem = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((startToday - startItem) / 86400000);
+    if (days <= 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return days + ' days ago';
+    return 'Earlier';
+  }
+
+  function renderT3Sessions(msg, forceRebuild) {
+    const d = msg && msg.data ? msg.data : null;
+    if (d) {
+      if (d.enabled === false) {
+        t3Enabled = false;
+        setUpCardMode(false);
+        return;
+      }
+      t3Enabled = true;
+      lastT3Data = d;
+      if (!t3UserChoseDates) setUpCardMode(true);
+      else if ($('upToT3')) $('upToT3').classList.remove('hide');
+    }
+    const data = lastT3Data;
+    const list = $('t3List');
+    if (!list) return;
+
+    const counts = (data && data.counts) || { needsYou: 0, working: 0, ready: 0, total: 0 };
+    if ($('t3CntNeeds')) $('t3CntNeeds').textContent = counts.needsYou || 0;
+    if ($('t3CntWork')) $('t3CntWork').textContent = counts.working || 0;
+    if ($('t3CntReady')) $('t3CntReady').textContent = counts.ready || 0;
+
+    const badge = $('t3Badge');
+    if (badge) {
+      badge.className = 't3-badge mono';
+      if (counts.needsYou > 0) {
+        badge.classList.add('needs');
+        badge.textContent = counts.needsYou + ' need';
+      } else if (counts.working > 0) {
+        badge.classList.add('work');
+        badge.textContent = counts.working + ' live';
+      } else {
+        badge.textContent = '';
+      }
+    }
+
+    let items = (data && Array.isArray(data.items)) ? data.items : [];
+    if (t3Filter === 'needs') items = items.filter(x => x.state === 'needs_you');
+    else if (t3Filter === 'active') items = items.filter(x => x.state === 'needs_you' || x.state === 'working');
+
+    const visible = items.slice(0, t3Limit);
+    const sig = t3Filter + '|' + t3Limit + '|' + items.length + '|' + visible.map(x =>
+      (x.envId || '') + ':' + x.threadId + ':' + x.state + ':' + x.reason + ':' + x.ago + ':' + x.title
+    ).join('\n');
+    if (!forceRebuild && sig === lastT3Sig) return;
+    lastT3Sig = sig;
+
+    const prevScroll = list.scrollTop;
+    list.textContent = '';
+
+    if (!items.length) {
+      const emptyMsg = t3Filter === 'needs' ? 'Nothing waiting on you'
+        : t3Filter === 'active' ? 'No active sessions right now'
+        : 'No recent parent T3 sessions';
+      list.appendChild(el('li', 'empty', emptyMsg));
+      return;
+    }
+
+    let lastBucket = 'Today';
+    visible.forEach((item, idx) => {
+      if (idx > 0 && item.state !== 'needs_you' && item.state !== 'working') {
+        const bucket = t3DayBucket(item.ts);
+        if (bucket && bucket !== lastBucket) {
+          lastBucket = bucket;
+          const sep = el('li', 't3-sep mono');
+          sep.appendChild(document.createTextNode(bucket));
+          sep.appendChild(el('i'));
+          list.appendChild(sep);
+        }
+      }
+
+      const stCls = item.state === 'needs_you' ? 'st-needs'
+        : item.state === 'working' ? 'st-work'
+        : item.state === 'ready' ? 'st-ready' : 'st-idle';
+      const dotCls = item.state === 'needs_you' ? 'dot t3d-needs'
+        : item.state === 'working' ? 'dot t3d-work'
+        : item.state === 'ready' ? 'dot t3d-ready' : 'dot t3d-idle';
+      const li = el('li', stCls);
+      if (item.color) li.style.setProperty('--pc', item.color);
+
+      const icoWrap = el('div', 't3-ico');
+      if (item.icon) {
+        const img = document.createElement('img');
+        img.src = item.icon;
+        img.alt = item.project || '';
+        icoWrap.appendChild(img);
+      } else {
+        icoWrap.appendChild(el('span', 't3-mono', (item.project || 'T').slice(0, 1).toUpperCase()));
+      }
+      icoWrap.appendChild(el('i', dotCls));
+      li.appendChild(icoWrap);
+
+      const mid = el('div');
+      mid.appendChild(el('div', 'ttl ell', item.title || 'Untitled'));
+      const metaRow = el('div', 'meta-row');
+      metaRow.appendChild(el('span', 'meta ell', item.project || 'General'));
+      const hostKey = item.host === 'mac' ? 'mac' : (item.host === 'laptop' ? 'laptop' : 'pc');
+      const hostLbl = item.hostLabel || (hostKey === 'mac' ? 'Mac' : hostKey === 'laptop' ? 'Laptop' : 'PC');
+      metaRow.appendChild(el('span', 't3-host mono h-' + hostKey, hostLbl));
+      mid.appendChild(metaRow);
+      li.appendChild(mid);
+
+      const right = el('div', 't3-right');
+      const pill = el('span', 't3-pill', item.reason || item.state);
+      right.appendChild(pill);
+      right.appendChild(el('span', 't3-ago mono', item.ago || ''));
+      li.appendChild(right);
+
+      li.addEventListener('click', () => {
+        const dest = t3Target;
+        const flashCls = dest === 'mac' ? 'flash-mac' : 'flash-pc';
+        const origText = item.reason || item.state;
+        li.classList.remove('flash-mac', 'flash-pc');
+        li.classList.add(flashCls);
+        pill.textContent = dest === 'mac' ? '→ Mac' : '→ PC';
+        setTimeout(() => {
+          li.classList.remove(flashCls);
+          pill.textContent = origText;
+        }, 900);
+        send('t3.open', {
+          threadId: item.threadId,
+          envId: item.envId || '',
+          project: item.project || '',
+          target: dest
+        });
+      });
+      list.appendChild(li);
+    });
+
+    if (visible.length < items.length) {
+      list.appendChild(el('li', 't3-end mono', 'Scroll for more (' + visible.length + ' / ' + items.length + ')'));
+    } else if (items.length > 6) {
+      const days = (data && data.windowDays) || 7;
+      list.appendChild(el('li', 't3-end mono', 'Last ' + days + ' days · ' + items.length + ' sessions'));
+    }
+
+    if (prevScroll > 0) list.scrollTop = prevScroll;
+  }
+
+  if ($('t3List')) {
+    $('t3List').addEventListener('scroll', () => {
+      const list = $('t3List');
+      if (!list || !lastT3Data || !Array.isArray(lastT3Data.items)) return;
+      if (t3Limit >= lastT3Data.items.length) return;
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight - 150) {
+        t3Limit = Math.min(lastT3Data.items.length, t3Limit + 12);
+        renderT3Sessions(null, true);
+      }
+    }, { passive: true });
+  }
+
+  if ($('t3Filt')) {
+    $('t3Filt').addEventListener('click', e => {
+      const b = e.target.closest('button[data-f]');
+      if (!b) return;
+      t3Filter = b.dataset.f;
+      t3Limit = T3_PAGE_SIZE;
+      $('t3Filt').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+      if ($('t3List')) $('t3List').scrollTop = 0;
+      renderT3Sessions(null, true);
+    });
+  }
+
   // ---------- coming up ----------
   const DOT = { school: 'var(--school)', test: 'var(--school)', birthday: 'var(--bday)', holiday: 'var(--hol)', reminder: 'transparent' };
   const URGENT_COLOR = { school: 'var(--school)', test: 'var(--school)', birthday: 'var(--bday)', holiday: 'var(--hol)', reminder: 'var(--rem)' };
@@ -1703,6 +1923,168 @@
   }
   $('kFocus').addEventListener('animationend', e => e.currentTarget.classList.remove('flash'));
 
+  // ---------- optional teleprompter + recording mode ----------
+  let tpState = { enabled: false, editions: [], activeId: '', widgetRunning: false, recording: false };
+  let tpFilter = 'All';
+  let tpSelectedId = '';
+  let tpQuietAc = localStorage.getItem('sd_quiet_ac') !== '0';
+
+  function fmtSec(sec) {
+    sec = Math.max(0, Math.round(sec || 0));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return '~' + m + ':' + pad2(s);
+  }
+
+  function setTpOpen(open) {
+    const ov = $('tpOverlay');
+    if (!ov) return;
+    ov.classList.toggle('open', !!open);
+    ov.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) send('teleprompter.refresh');
+  }
+
+  function syncTpChrome() {
+    const enabled = tpState.enabled === true;
+    if ($('kRec')) {
+      $('kRec').classList.toggle('hide', !enabled);
+      $('kRec').classList.toggle('on', !!tpState.recording);
+      $('kRec').querySelector('span').textContent = tpState.recording ? 'Recording' : 'Record';
+    }
+    if ($('kTp')) {
+      $('kTp').classList.toggle('hide', !enabled);
+      $('kTp').classList.toggle('on', !!tpState.widgetRunning);
+    }
+    if ($('kFocus')) {
+      $('kFocus').classList.toggle('hide', enabled);
+    }
+    if ($('tpHudPill')) {
+      $('tpHudPill').textContent = tpState.widgetRunning ? 'HUD live' : 'HUD off';
+      $('tpHudPill').classList.toggle('live', !!tpState.widgetRunning);
+    }
+    if ($('tpCloseHud')) $('tpCloseHud').classList.toggle('hide', !tpState.widgetRunning);
+    if ($('tpQuietAc')) $('tpQuietAc').classList.toggle('on', !!tpQuietAc);
+    if ($('tpRecBtn')) $('tpRecBtn').classList.toggle('on', !!tpState.recording);
+    if ($('tpRecLbl')) $('tpRecLbl').textContent = tpState.recording ? 'Stop Record' : 'Record: Blue';
+  }
+
+  function renderTpDetail() {
+    const box = $('tpDetail');
+    if (!box) return;
+    const ed = (tpState.editions || []).find(x => x.id === tpSelectedId) || (tpState.editions || [])[0];
+    if (!ed) {
+      box.innerHTML = '<div class="tp-det-empty">No scripts indexed yet. Add scripts to your teleprompter server to launch them into the floating HUD.</div>';
+      return;
+    }
+    tpSelectedId = ed.id;
+    box.textContent = '';
+    box.appendChild(el('div', 'tp-det-ttl', ed.title || 'Untitled'));
+    const meta = el('div', 'tp-det-meta mono');
+    meta.appendChild(el('span', 'tp-tag', ed.edition || 'Cut'));
+    if (ed.project) meta.appendChild(el('span', 'tp-proj', ed.project));
+    meta.appendChild(el('span', null, fmtSec(ed.estSeconds) + ' · ' + (ed.wordCount || 0) + 'w · ' + (ed.wpm || 150) + ' WPM'));
+    box.appendChild(meta);
+    if (ed.notes) box.appendChild(el('div', 'tp-det-notes', ed.notes));
+    box.appendChild(el('div', 'tp-det-prev', ed.preview || 'Click Launch to load this script into the floating teleprompter HUD.'));
+    const cta = el('div', 'tp-det-cta');
+    const launchBtn = el('button', 'tp-btn-main', tpState.widgetRunning && tpState.activeId === ed.id ? 'Reload in Floating HUD' : 'Launch Floating HUD');
+    launchBtn.type = 'button';
+    launchBtn.addEventListener('click', () => send('teleprompter.launch', { editionId: ed.id }));
+    cta.appendChild(launchBtn);
+    box.appendChild(cta);
+  }
+
+  function renderTeleprompter(msg) {
+    if (msg && msg.data) tpState = msg.data;
+    syncTpChrome();
+    if (tpState.enabled !== true) return;
+
+    const eds = Array.isArray(tpState.editions) ? tpState.editions : [];
+    const counts = new Map();
+    counts.set('All', eds.length);
+    for (const e of eds) {
+      const grp = (e.project || '').trim() || 'Global';
+      counts.set(grp, (counts.get(grp) || 0) + 1);
+    }
+    if (!counts.has(tpFilter)) tpFilter = 'All';
+
+    const fbar = $('tpFilters');
+    if (fbar) {
+      fbar.textContent = '';
+      for (const [name, cnt] of counts.entries()) {
+        const b = el('button', 'tp-fbtn' + (name === tpFilter ? ' sel' : ''));
+        b.type = 'button';
+        b.appendChild(document.createTextNode(name + ' '));
+        b.appendChild(el('b', 'mono', String(cnt)));
+        b.addEventListener('click', () => { tpFilter = name; renderTeleprompter(null); });
+        fbar.appendChild(b);
+      }
+    }
+
+    const filtered = tpFilter === 'All'
+      ? eds
+      : eds.filter(e => (((e.project || '').trim() || 'Global') === tpFilter));
+    if (!filtered.some(x => x.id === tpSelectedId)) {
+      tpSelectedId = (filtered.find(x => x.id === tpState.activeId) || filtered[0] || {}).id || '';
+    }
+
+    const list = $('tpList');
+    if (list) {
+      list.textContent = '';
+      if (!filtered.length) {
+        list.appendChild(el('li', 'empty', 'No scripts in this project yet'));
+      } else {
+        for (const e of filtered) {
+          const isLive = tpState.widgetRunning && e.id === tpState.activeId;
+          const li = el('li', (e.id === tpSelectedId ? 'sel ' : '') + (isLive ? 'live' : ''));
+          const left = el('div');
+          left.appendChild(el('div', 'tp-row-ttl ell', e.title || 'Untitled'));
+          const m = el('div', 'tp-row-meta mono');
+          m.appendChild(el('span', 'tp-tag', e.edition || 'Cut'));
+          m.appendChild(el('span', 'tp-proj', (e.project || '').trim() || 'Global'));
+          m.appendChild(el('span', null, fmtSec(e.estSeconds) + ' · ' + (e.wpm || 150) + 'wpm'));
+          left.appendChild(m);
+          li.appendChild(left);
+
+          const btn = el('button', 'tp-launch-sm', isLive ? 'Live' : 'Launch');
+          btn.type = 'button';
+          btn.addEventListener('click', ev => {
+            ev.stopPropagation();
+            tpSelectedId = e.id;
+            renderTeleprompter(null);
+            send('teleprompter.launch', { editionId: e.id });
+          });
+          li.appendChild(btn);
+
+          li.addEventListener('click', () => {
+            tpSelectedId = e.id;
+            renderTeleprompter(null);
+          });
+          list.appendChild(li);
+        }
+      }
+    }
+    renderTpDetail();
+  }
+
+  if ($('kTp')) $('kTp').addEventListener('click', () => setTpOpen(!$('tpOverlay').classList.contains('open')));
+  if ($('tpClose')) $('tpClose').addEventListener('click', () => setTpOpen(false));
+  if ($('tpCloseHud')) $('tpCloseHud').addEventListener('click', () => send('teleprompter.close'));
+  if ($('tpQuietAc')) {
+    $('tpQuietAc').addEventListener('click', () => {
+      tpQuietAc = !tpQuietAc;
+      localStorage.setItem('sd_quiet_ac', tpQuietAc ? '1' : '0');
+      syncTpChrome();
+    });
+  }
+  function triggerRecordToggle() {
+    const turningOn = !tpState.recording;
+    send('record.toggle', { quietAc: tpQuietAc });
+    if (turningOn) setTpOpen(true);
+  }
+  if ($('kRec')) $('kRec').addEventListener('click', triggerRecordToggle);
+  if ($('tpRecBtn')) $('tpRecBtn').addEventListener('click', triggerRecordToggle);
+  syncTpChrome();
+
   // ---------- pc ----------
   function renderPc(msg) {
     const d = msg.data;
@@ -1716,7 +2098,8 @@
 
   // ---------- dispatch ----------
   const RENDER = {
-    weather: renderWeather, deck: renderDeck, deckToast: renderDeckToast, earnings: renderEarnings, comingUp: renderComingUp,
+    weather: renderWeather, deck: renderDeck, deckToast: renderDeckToast, earnings: renderEarnings,
+    comingUp: renderComingUp, t3Sessions: renderT3Sessions, teleprompter: renderTeleprompter,
     lights: renderLights, media: renderMedia, musicVideo: renderMusicVideo, shortcuts: renderShortcuts, pc: renderPc
   };
 
