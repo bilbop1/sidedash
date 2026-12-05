@@ -70,6 +70,8 @@ internal sealed class TrayHost : ApplicationContext
             _clickCheck.Stop();
             _clickCheck.Start();
         }, null);
+        _input.Wheel += (nx, ny, dx, dy) => Bridge.PostRaw(
+            FormattableString.Invariant($"{{\"type\":\"wheel\",\"x\":{nx:0.####},\"y\":{ny:0.####},\"dx\":{dx},\"dy\":{dy}}}"));
 
         Router.Register("page.ready", args => Log.Info($"page ready {args.GetRawText()}"));
         Router.Register("dates.open", _ => OpenDates());

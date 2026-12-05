@@ -2103,6 +2103,78 @@
     $('pcNetWrap').classList.toggle('offline', !d.online);
   }
 
+  // ---------- bridged wheel scrolling (inactive WorkerW WebView2 + horizontal Stream Deck paging) ----------
+  let deckWheelLast = 0;
+  let deckWheelAcc = 0;
+
+  function stepDeckCard(dir) {
+    const cur = deckShowingEarnings ? 2 : (deckPage === 2 ? 1 : 0);
+    const next = Math.max(0, Math.min(2, cur + dir));
+    if (next === cur) return;
+    if (next === 2) {
+      setDeckView(true);
+    } else {
+      deckPage = next + 1;
+      setDeckView(false);
+      drawDeckGrid();
+    }
+  }
+
+  function handleDeckCardWheel(axisDelta) {
+    if (!axisDelta) return;
+    const now = performance.now();
+    if (now - deckWheelLast < 180) return;
+    if ((deckWheelAcc > 0 && axisDelta < 0) || (deckWheelAcc < 0 && axisDelta > 0)) deckWheelAcc = 0;
+    deckWheelAcc += axisDelta;
+    if (Math.abs(deckWheelAcc) >= 60) {
+      const dir = deckWheelAcc > 0 ? 1 : -1;
+      deckWheelAcc = 0;
+      deckWheelLast = now;
+      stepDeckCard(dir);
+    }
+  }
+
+  function onWheel(msg) {
+    const dx = isNum(msg.dx) ? msg.dx : 0;
+    const dy = isNum(msg.dy) ? msg.dy : 0;
+    if (!dx && !dy) return;
+
+    const vx = Math.max(0, Math.min(innerWidth - 1, (isNum(msg.x) ? msg.x : 0) * innerWidth));
+    const vy = Math.max(0, Math.min(innerHeight - 1, (isNum(msg.y) ? msg.y : 0) * innerHeight));
+    const hit = document.elementFromPoint(vx, vy);
+    if (!hit) return;
+
+    // Horizontal (or vertical) scroll over the top-right Stream Deck / Earnings card steps Page 1 <-> Page 2 <-> Earnings.
+    if (hit.closest('#elCard')) {
+      const axis = dx !== 0 ? dx : -dy;
+      handleDeckCardWheel(axis);
+      return;
+    }
+
+    // Vertical scroll inside any scrollable container (T3 Sessions #t3List, Teleprompter #tpList, script preview).
+    if (dy !== 0) {
+      let node = hit;
+      while (node && node !== document.body && node !== document.documentElement) {
+        const oy = getComputedStyle(node).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
+          node.scrollTop -= (dy / 120) * 84;
+          return;
+        }
+        node = node.parentElement;
+      }
+    }
+  }
+
+  // Fallback native wheel listener on #elCard (for non-WorkerW fallback mode / browser preview)
+  if ($('elCard')) {
+    $('elCard').addEventListener('wheel', e => {
+      const axis = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!axis) return;
+      e.preventDefault();
+      handleDeckCardWheel(axis * 1.5);
+    }, { passive: false });
+  }
+
   // ---------- dispatch ----------
   const RENDER = {
     weather: renderWeather, deck: renderDeck, deckToast: renderDeckToast, earnings: renderEarnings,
@@ -2113,6 +2185,7 @@
   function render(msg) {
     if (!msg) return;
     if (msg.type === 'spectrum') { onSpectrum(msg); return; }
+    if (msg.type === 'wheel') { onWheel(msg); return; }
     if (msg.type !== 'card') return;
     const fn = RENDER[msg.card];
     if (fn) fn(msg);

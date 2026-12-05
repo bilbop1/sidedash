@@ -192,6 +192,7 @@ internal static class Native
     public const int WM_MBUTTONDOWN = 0x0207;
     public const int WM_MBUTTONUP = 0x0208;
     public const int WM_MOUSEWHEEL = 0x020A;
+    public const int WM_MOUSEHWHEEL = 0x020E;
     public const int WM_MOUSELEAVE = 0x02A3;
     public const int MK_LBUTTON = 0x0001;
     public const int MK_RBUTTON = 0x0002;
