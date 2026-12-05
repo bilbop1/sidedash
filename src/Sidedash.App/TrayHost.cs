@@ -41,6 +41,12 @@ internal sealed class TrayHost : ApplicationContext
     public Bridge Bridge { get; }
     public CommandRouter Router { get; } = new();
 
+    public bool FocusAppByProcessName(string processPrefix)
+    {
+        _clickCheck.Stop();
+        return _guard.FocusAppByProcessName(processPrefix);
+    }
+
     /// <summary>Tray "Settings…": raised on the UI thread.</summary>
     public event Action? SettingsRequested;
 
