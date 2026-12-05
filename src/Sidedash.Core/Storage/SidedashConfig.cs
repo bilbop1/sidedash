@@ -50,4 +50,20 @@ public sealed record SidedashConfig
 
     /// <summary>Local hour (in <see cref="TimeZone"/>) of the daily "Today" phone push; sent later the same day if missed.</summary>
     public int PushHour { get; init; } = 8;
+
+    /// <summary>Substrings identifying headset playback endpoints for CoreAudio output toggling.</summary>
+    public IReadOnlyList<string> AudioHeadsetMatches { get; init; } = ["Headset", "Headphones"];
+
+    /// <summary>Preferred speaker/monitor playback endpoint substrings when toggling away from a headset.</summary>
+    public IReadOnlyList<string> AudioSpeakerMatches { get; init; } = ["Speakers", "Monitor", "Realtek"];
+
+    /// <summary>Virtual or secondary playback endpoint substrings to skip when toggling default audio output.</summary>
+    public IReadOnlyList<string> AudioIgnoredMatches { get; init; } =
+    [
+        "Steam Streaming",
+        "AudioRelay",
+        "NVIDIA Broadcast",
+        "Oculus",
+        "Virtual Desktop",
+    ];
 }
