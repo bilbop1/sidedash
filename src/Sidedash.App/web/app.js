@@ -43,6 +43,13 @@
     if (cls) node.classList.toggle(cls, !stale && !!normal);
   }
 
+  // ---------- optional theme override (?theme=neon or localStorage sd.theme=neon) ----------
+  try {
+    const qTheme = new URLSearchParams(location.search).get('theme');
+    const theme = qTheme || localStorage.getItem('sd.theme') || '';
+    if (theme === 'neon') document.body.classList.add('theme-neon');
+  } catch {}
+
   // ---------- fit to window ----------
   function fit() {
     $('dash').style.transform = 'scale(' + (innerWidth / 1280) + ')';

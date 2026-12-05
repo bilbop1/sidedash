@@ -710,3 +710,54 @@ body{user-select:none;-webkit-user-select:none}
   transition:filter 120ms ease;
 }
 .v2 .tp-btn-main:hover{filter:brightness(1.1)}
+
+/* ==================== 8. OPTIONAL NEON NIGHTS THEME (body.theme-neon) ==================== */
+body.theme-neon{background:#10061e}
+body.theme-neon .wp{
+  background:
+    url("https://wallpaper.sidedash.local/bg") center/cover no-repeat,
+    radial-gradient(60% 65% at 50% 45%,rgba(255,68,176,.34) 0%,rgba(130,30,220,.18) 45%,rgba(16,6,30,0) 78%),
+    linear-gradient(135deg,#120622 0%,#1f0a36 52%,#140826 100%);
+}
+body.theme-neon .v2{
+  --glass:linear-gradient(180deg,rgba(22,11,40,.84) 0%,rgba(14,7,26,.80) 100%);
+  --raised:rgba(255,190,235,.07);
+  --hover:rgba(255,138,198,.15);
+  --press:rgba(255,138,198,.07);
+  --seg:rgba(255,180,225,.16);
+  --line:rgba(255,138,198,.16);
+  --line2:rgba(255,138,198,.34);
+  --t1:#fbf6ff;--t2:#d4c0e8;--t3:#9880b5;
+  --sky:#ff8ac6;--sun:#ff9f43;--bad:#ff5b7e;--rain:#38e8ff;--school:#38e8ff;--bday:#ff8ac6;
+}
+body.theme-neon .v2 .card{
+  border-radius:16px;
+  box-shadow:inset 0 1px 0 rgba(255,174,224,.18),0 10px 26px rgba(8,2,18,.42);
+}
+body.theme-neon .v2 .deck-pages button.sel{
+  background:rgba(255,138,198,.24);color:#ffd6ec;box-shadow:inset 0 0 0 1px rgba(255,138,198,.42);
+}
+body.theme-neon .v2 .dkey{
+  border-radius:11px;
+  background:linear-gradient(180deg,rgba(42,22,68,.74) 0%,rgba(16,8,30,.92) 100%);
+  border-color:rgba(255,138,198,.18);
+  box-shadow:inset 0 1px 0 rgba(255,214,240,.14),0 2.5px 0 rgba(5,1,12,.72);
+}
+body.theme-neon .v2 .dkey.on{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--kc,#38e8ff) 24%,rgba(28,14,48,.9)) 0%,rgba(14,7,26,.95) 100%);
+}
+body.theme-neon .v2 .el .el-back{
+  background:rgba(255,138,198,.14);border-color:rgba(255,138,198,.34);color:#ffd6ec;
+}
+body.theme-neon .v2 .tp-panel{
+  border-radius:18px;background:rgba(14,8,28,.96);border-color:rgba(255,138,198,.26);
+}
+body.theme-neon .v2 .tp-fbtn.sel{
+  background:rgba(255,138,198,.20);border-color:rgba(255,138,198,.52);color:#ffd6ec;
+}
+body.theme-neon .v2 .tp-list li.sel{
+  background:rgba(255,138,198,.13);border-color:rgba(255,138,198,.48);
+}
+body.theme-neon .v2 .tp-btn-main{
+  background:linear-gradient(135deg,#f59e0b,#ff8ac6);color:#12081e;
+}
