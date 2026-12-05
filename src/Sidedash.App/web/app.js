@@ -459,6 +459,137 @@
   });
 
   let sceneSig = '';
+
+  function setRadialOpen(open) {
+    const ov = $('ltRadial');
+    if (!ov) return;
+    ov.classList.toggle('open', !!open);
+    ov.setAttribute('aria-hidden', open ? 'false' : 'true');
+  }
+  if ($('ltRadBtn')) $('ltRadBtn').addEventListener('click', () => setRadialOpen(!$('ltRadial').classList.contains('open')));
+  if ($('ltRadClose')) $('ltRadClose').addEventListener('click', () => setRadialOpen(false));
+
+  function buildRadialSvg(targets, activeIdx) {
+    const svg = $('ltRadSvg');
+    if (!svg || !targets.length) return;
+    const ns = 'http://www.w3.org/2000/svg';
+    svg.textContent = '';
+
+    const ringItems = targets.slice(1);
+    const n = ringItems.length;
+    const rIn = 52, rOut = 136, gapDeg = 3.5;
+
+    function polar(r, deg) {
+      const rad = (deg - 90) * Math.PI / 180;
+      return [r * Math.cos(rad), r * Math.sin(rad)];
+    }
+
+    function wedgePath(a0, a1) {
+      const [x1, y1] = polar(rOut, a0);
+      const [x2, y2] = polar(rOut, a1);
+      const [x3, y3] = polar(rIn, a1);
+      const [x4, y4] = polar(rIn, a0);
+      const large = (a1 - a0) > 180 ? 1 : 0;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${rOut} ${rOut} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} L ${x3.toFixed(1)} ${y3.toFixed(1)} A ${rIn} ${rIn} 0 ${large} 0 ${x4.toFixed(1)} ${y4.toFixed(1)} Z`;
+    }
+
+    if (n > 0) {
+      const step = 360 / n;
+      ringItems.forEach((t, idx) => {
+        const targetIdx = idx + 1;
+        const sel = targetIdx === activeIdx;
+        const centerDeg = idx * step;
+        const a0 = centerDeg - step / 2 + gapDeg / 2;
+        const a1 = centerDeg + step / 2 - gapDeg / 2;
+        const col = t.on && t.colorHex ? t.colorHex : '#475569';
+
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'rad-slice');
+
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', wedgePath(a0, a1));
+        path.setAttribute('fill', t.on ? col : 'rgba(255,255,255,0.06)');
+        path.setAttribute('fill-opacity', t.on ? (sel ? '0.34' : '0.20') : (sel ? '0.16' : '0.07'));
+        path.setAttribute('stroke', sel ? '#f8fafc' : (t.on ? col : 'rgba(255,255,255,0.14)'));
+        path.setAttribute('stroke-width', sel ? '2.2' : '1.1');
+        g.appendChild(path);
+
+        const [lx, ly] = polar((rIn + rOut) / 2, centerDeg);
+        const dot = document.createElementNS(ns, 'circle');
+        dot.setAttribute('cx', lx.toFixed(1));
+        dot.setAttribute('cy', (ly - 14).toFixed(1));
+        dot.setAttribute('r', '3.6');
+        dot.setAttribute('fill', t.on ? col : 'rgba(148,163,184,0.35)');
+        g.appendChild(dot);
+
+        const lbl = document.createElementNS(ns, 'text');
+        lbl.setAttribute('class', 'rad-lbl');
+        lbl.setAttribute('x', lx.toFixed(1));
+        lbl.setAttribute('y', (ly + 1).toFixed(1));
+        lbl.textContent = t.label;
+        g.appendChild(lbl);
+
+        const sub = document.createElementNS(ns, 'text');
+        sub.setAttribute('class', 'rad-sub');
+        sub.setAttribute('x', lx.toFixed(1));
+        sub.setAttribute('y', (ly + 14).toFixed(1));
+        sub.textContent = t.available === false ? 'Off' : (t.on ? (isNum(t.brightnessPct) ? Math.round(t.brightnessPct) + '%' : 'On') : 'Off');
+        g.appendChild(sub);
+
+        g.addEventListener('click', () => {
+          send('lights.target.set', { index: targetIdx });
+          setRadialOpen(false);
+        });
+        g.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          send('lights.toggle', { index: targetIdx });
+        });
+        svg.appendChild(g);
+      });
+    }
+
+    // Center hub = target 0 (e.g. "All Lights")
+    const hub = targets[0];
+    const hubSel = activeIdx === 0;
+    const hubCol = hub.on && hub.colorHex ? hub.colorHex : '#475569';
+    const hg = document.createElementNS(ns, 'g');
+    hg.setAttribute('class', 'rad-slice');
+
+    const hc = document.createElementNS(ns, 'circle');
+    hc.setAttribute('cx', '0');
+    hc.setAttribute('cy', '0');
+    hc.setAttribute('r', String(rIn - 6));
+    hc.setAttribute('fill', hub.on ? hubCol : '#131621');
+    hc.setAttribute('fill-opacity', hub.on ? (hubSel ? '0.42' : '0.24') : '0.92');
+    hc.setAttribute('stroke', hubSel ? '#f8fafc' : (hub.on ? hubCol : 'rgba(255,255,255,0.22)'));
+    hc.setAttribute('stroke-width', hubSel ? '2.4' : '1.2');
+    hg.appendChild(hc);
+
+    const hl = document.createElementNS(ns, 'text');
+    hl.setAttribute('class', 'rad-lbl');
+    hl.setAttribute('x', '0');
+    hl.setAttribute('y', '-2');
+    hl.textContent = hub.label;
+    hg.appendChild(hl);
+
+    const hs = document.createElementNS(ns, 'text');
+    hs.setAttribute('class', 'rad-sub');
+    hs.setAttribute('x', '0');
+    hs.setAttribute('y', '13');
+    hs.textContent = hub.on ? (isNum(hub.brightnessPct) ? Math.round(hub.brightnessPct) + '%' : 'On') : 'Off';
+    hg.appendChild(hs);
+
+    hg.addEventListener('click', () => {
+      send('lights.target.set', { index: 0 });
+      setRadialOpen(false);
+    });
+    hg.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      send('lights.toggle', { index: 0 });
+    });
+    svg.appendChild(hg);
+  }
+
   function renderLights(msg) {
     const d = msg.data;
     const problem = d && d.problem ? d.problem : '';
@@ -466,34 +597,35 @@
     setMeta($('ltMeta'), problem || (d && d.available === false ? 'Unavailable' : ''), { stale: !problem && msg.stale, updatedText: msg.updatedText });
     if (!d) { $('ltCtls').classList.add('off'); $('ltTog').classList.add('off'); return; }
     $('ltTarget').textContent = d.targetLabel || '';
+    if ($('ltRadLbl')) $('ltRadLbl').textContent = d.targetLabel || 'Zones';
     $('ltTog').classList.toggle('on', !!d.on);
     $('ltCtls').classList.toggle('off', bad);
     $('ltTog').classList.toggle('off', bad);
 
     const targets = Array.isArray(d.targets) ? d.targets : [];
+    buildRadialSvg(targets, d.targetIndex || 0);
+
     const quick = $('ltQuick'), more = $('ltMore');
     quick.textContent = ''; more.textContent = '';
     $('ltCtls').parentNode.classList.toggle('multi', targets.length > 0);
-    targets.forEach((t, i) => {
+    // Top 2 quick tiles: target 0 + target 1 (or the currently active outer zone in slot 2).
+    const slotIndices = targets.length <= 1 ? [0] : [0, (d.targetIndex > 1 && d.targetIndex < targets.length) ? d.targetIndex : 1];
+    slotIndices.forEach(i => {
+      const t = targets[i];
+      if (!t) return;
       const sel = i === d.targetIndex;
-      if (i < 2) {
-        const tile = el('button', 'qt' + (sel ? ' sel' : '') + (t.on ? ' on' : '') + (t.available === false ? ' gone' : ''));
-        tile.style.setProperty('--c', t.on && t.colorHex ? t.colorHex : '#64748b');
-        const tx = el('span', 'tx');
-        tx.appendChild(el('b', 'ell', t.label));
-        tx.appendChild(el('span', 'mono', t.available === false ? 'Unavailable' : t.on ? (isNum(t.brightnessPct) ? Math.round(t.brightnessPct) + '%' : 'On') : 'Off'));
-        tile.appendChild(tx);
-        const sw = el('span', 'tog' + (t.on ? ' on' : ''));
-        sw.setAttribute('role', 'switch');
-        sw.addEventListener('click', e => { e.stopPropagation(); send('lights.toggle', { index: i }); });
-        tile.appendChild(sw);
-        tile.addEventListener('click', () => send('lights.target.set', { index: i }));
-        quick.appendChild(tile);
-      } else {
-        const b = el('button', 'chip' + (sel ? ' sel' : ''), t.label);
-        b.addEventListener('click', () => send('lights.target.set', { index: i }));
-        more.appendChild(b);
-      }
+      const tile = el('button', 'qt' + (sel ? ' sel' : '') + (t.on ? ' on' : '') + (t.available === false ? ' gone' : ''));
+      tile.style.setProperty('--c', t.on && t.colorHex ? t.colorHex : '#64748b');
+      const tx = el('span', 'tx');
+      tx.appendChild(el('b', 'ell', t.label));
+      tx.appendChild(el('span', 'mono', t.available === false ? 'Unavailable' : t.on ? (isNum(t.brightnessPct) ? Math.round(t.brightnessPct) + '%' : 'On') : 'Off'));
+      tile.appendChild(tx);
+      const sw = el('span', 'tog' + (t.on ? ' on' : ''));
+      sw.setAttribute('role', 'switch');
+      sw.addEventListener('click', e => { e.stopPropagation(); send('lights.toggle', { index: i }); });
+      tile.appendChild(sw);
+      tile.addEventListener('click', () => send('lights.target.set', { index: i }));
+      quick.appendChild(tile);
     });
     $('ltCtls').style.setProperty('--lc', d.on && d.colorHex ? d.colorHex : 'var(--t1)');
 

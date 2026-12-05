@@ -78,8 +78,8 @@
     </div>
   </section>
 
-  <!-- Lights -->
-  <section class="card lt">
+  <!-- Lights (with spatial radial zone picker) -->
+  <section class="card lt" id="ltCard">
     <div class="hd">
       <span class="hl">
         <span>Lights</span>
@@ -87,7 +87,11 @@
       </span>
       <span class="hdr">
         <span class="mono ell" id="ltMeta"></span>
-        <span class="more" id="ltMore"></span>
+        <button type="button" class="rad-btn" id="ltRadBtn" title="Choose light zone on room radial">
+          <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>
+          <span id="ltRadLbl" class="ell">All Lights</span>
+        </button>
+        <span class="more" id="ltMore" style="display:none"></span>
         <button class="tog" id="ltTog" data-cmd="lights.toggle" aria-label="Toggle lights"></button>
       </span>
     </div>
@@ -98,6 +102,18 @@
       <input type="range" id="ltSlider" min="1" max="100" step="1" value="70" aria-label="Brightness">
       <div class="scenes-hd">Scenes</div>
       <div class="scenes" id="ltScenes"></div>
+    </div>
+    <div class="rad-overlay" id="ltRadial" aria-hidden="true">
+      <div class="rad-top">
+        <span class="rad-ttl">Room Zones</span>
+        <span class="rad-hint">Click to target · Right-click to toggle</span>
+        <button type="button" class="rad-close" id="ltRadClose" aria-label="Close radial">
+          <svg class="i" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="rad-stage">
+        <svg id="ltRadSvg" viewBox="-150 -150 300 300"></svg>
+      </div>
     </div>
   </section>
 
