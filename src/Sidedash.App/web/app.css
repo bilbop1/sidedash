@@ -105,13 +105,19 @@ body{user-select:none;-webkit-user-select:none}
 .v2 .wx .pops .dry{display:inline-block;width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.18);vertical-align:middle}
 .v2 .wx .pops .wet{color:var(--rain);font-weight:500}
 
-/* ==================== 2. EMULATED STREAM DECK + ON-DEMAND EARNINGS ==================== */
-.v2 .el{grid-column:span 4;padding:12px 14px 12px;position:relative;cursor:default;overflow:hidden}
-.v2 .el:not(.deck-mode){padding:20px 22px 16px;cursor:pointer}
-.v2 .el .deck-face{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
-.v2 .el .earn-face{display:none;flex-direction:column;flex:1;min-height:0;position:relative}
-.v2 .el:not(.deck-mode) .deck-face{display:none}
-.v2 .el:not(.deck-mode) .earn-face{display:flex}
+/* ==================== 2. EMULATED STREAM DECK + ON-DEMAND EARNINGS (3-SLIDE CAROUSEL) ==================== */
+.v2 .el{grid-column:span 4;padding:0;position:relative;cursor:default;overflow:hidden}
+.v2 .el .el-viewport{position:relative;flex:1;min-height:0;width:100%;height:100%;overflow:hidden}
+.v2 .el .el-track{
+  display:flex;width:300%;height:100%;
+  transform:translate3d(0,0,0);will-change:transform;
+}
+.v2 .el .el-slide{
+  flex:0 0 33.333333%;width:33.333333%;height:100%;
+  min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;
+}
+.v2 .el .deck-face{padding:12px 14px 12px;gap:8px}
+.v2 .el .earn-face{padding:20px 22px 16px;cursor:pointer}
 
 .v2 .deck-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;height:22px;flex:none}
 .v2 .deck-brand{display:inline-flex;align-items:center;gap:7px;min-width:0}
@@ -175,9 +181,9 @@ body{user-select:none;-webkit-user-select:none}
 .v2 .dkey-sub{font-size:9.5px;line-height:11px;color:var(--t3);width:100%}
 .v2 .dkey.on .dkey-sub{color:color-mix(in srgb,var(--kc,var(--sky)) 78%,#ffffff)}
 
-.v2 .el .el-timer-bar{position:absolute;top:-20px;left:-22px;right:-22px;height:2px;width:0%;background:linear-gradient(90deg,#22c55e,#4ade80);opacity:0;transition:opacity 180ms ease;pointer-events:none}
+.v2 .el .el-timer-bar{position:absolute;top:0;left:0;right:0;height:2px;width:0%;background:linear-gradient(90deg,#22c55e,#4ade80);opacity:0;transition:opacity 180ms ease;pointer-events:none}
 .v2 .el.revealed .el-timer-bar{opacity:1}
-.v2 .el .el-top-acts{position:absolute;top:-4px;right:-4px;display:inline-flex;align-items:center;gap:5px;z-index:4}
+.v2 .el .el-top-acts{position:absolute;top:16px;right:18px;display:inline-flex;align-items:center;gap:5px;z-index:4}
 .v2 .el .el-priv{display:inline-flex;align-items:center;gap:6px;padding:3px 7px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:var(--t3);font-size:10.5px;pointer-events:none;transition:color 180ms ease,border-color 180ms ease,background 180ms ease}
 .v2 .el .el-back{padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line2);color:var(--t1);font-size:10.5px;font-weight:600;cursor:pointer;transition:background 140ms ease}
 .v2 .el .el-back:hover{background:var(--hover)}
@@ -552,11 +558,20 @@ body{user-select:none;-webkit-user-select:none}
 .v2 .t3-filt button{height:22px;padding:0 7px;border-radius:99px;font-size:11px;color:var(--t3);transition:color 140ms var(--ease),background-color 140ms var(--ease)}
 .v2 .t3-filt button:hover{color:var(--t1)}
 .v2 .t3-filt button.sel{background:var(--hover);color:var(--t1);font-weight:500}
+.v2 .t3-list-wrap{
+  position:relative;flex:1;min-height:0;display:flex;flex-direction:column;margin-top:10px;
+}
+.v2 .t3-list-wrap::after{
+  content:"";position:absolute;left:0;right:6px;bottom:0;height:20px;pointer-events:none;z-index:2;
+  background:linear-gradient(180deg,rgba(18,18,22,0) 0%,rgba(18,18,22,.88) 100%);
+}
+body.theme-neon .v2 .t3-list-wrap::after{
+  background:linear-gradient(180deg,rgba(14,7,26,0) 0%,rgba(14,7,26,.88) 100%);
+}
 .v2 .t3-face ul{
-  list-style:none;padding:2px 6px 14px 0;margin:10px -6px 0 0;flex:1;min-height:0;
+  list-style:none;padding:2px 6px 18px 0;margin:0 -6px 0 0;flex:1;min-height:0;
   overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 22px),transparent 100%);
-  mask-image:linear-gradient(180deg,#000 0%,#000 calc(100% - 22px),transparent 100%);
+  will-change:scroll-position;contain:layout style;
 }
 .v2 .t3-face ul::-webkit-scrollbar{width:4px}
 .v2 .t3-face ul::-webkit-scrollbar-button{display:none;width:0;height:0}

@@ -37,6 +37,12 @@ internal sealed class TrayHost : ApplicationContext
     private static readonly TimeSpan RebuildEvery = TimeSpan.FromMinutes(1);
     private DateTime _lastRebuild = DateTime.MinValue;
     private bool _rebuildPending;
+    private readonly object _wheelGate = new();
+    private double _wheelX;
+    private double _wheelY;
+    private int _wheelDx;
+    private int _wheelDy;
+    private bool _wheelPending;
 
     public Bridge Bridge { get; }
     public CommandRouter Router { get; } = new();
@@ -70,8 +76,7 @@ internal sealed class TrayHost : ApplicationContext
             _clickCheck.Stop();
             _clickCheck.Start();
         }, null);
-        _input.Wheel += (nx, ny, dx, dy) => Bridge.PostRaw(
-            FormattableString.Invariant($"{{\"type\":\"wheel\",\"x\":{nx:0.####},\"y\":{ny:0.####},\"dx\":{dx},\"dy\":{dy}}}"));
+        _input.Wheel += OnHookWheel;
 
         Router.Register("page.ready", args => Log.Info($"page ready {args.GetRawText()}"));
         Router.Register("dates.open", _ => OpenDates());
@@ -379,6 +384,40 @@ internal sealed class TrayHost : ApplicationContext
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyIcon(IntPtr hIcon);
+
+    private void OnHookWheel(double nx, double ny, int dx, int dy)
+    {
+        bool schedule;
+        lock (_wheelGate)
+        {
+            _wheelX = nx;
+            _wheelY = ny;
+            _wheelDx += dx;
+            _wheelDy += dy;
+            schedule = !_wheelPending;
+            _wheelPending = true;
+        }
+        if (schedule) _ui.Post(_ => FlushWheel(), null);
+    }
+
+    private void FlushWheel()
+    {
+        double nx, ny;
+        int dx, dy;
+        lock (_wheelGate)
+        {
+            nx = _wheelX;
+            ny = _wheelY;
+            dx = _wheelDx;
+            dy = _wheelDy;
+            _wheelDx = 0;
+            _wheelDy = 0;
+            _wheelPending = false;
+        }
+        if (_exiting || (dx == 0 && dy == 0)) return;
+        Bridge.PostRaw(
+            FormattableString.Invariant($"{{\"type\":\"wheel\",\"x\":{nx:0.####},\"y\":{ny:0.####},\"dx\":{dx},\"dy\":{dy}}}"));
+    }
 
     /// <summary>Hidden top-level window that hears Explorer's "TaskbarCreated" broadcast after a restart.</summary>
     private sealed class ShellWatcher : NativeWindow, IDisposable

@@ -317,6 +317,7 @@
   };
 
   let deckPage = 1;
+  let deckSlide = 0; // 0 = Page 1, 1 = Page 2, 2 = Earnings
   let deckShowingEarnings = false;
   let deckDefaultApplied = false;
   let deckReturnTimer = null;
@@ -324,15 +325,108 @@
   let deckFiringId = '';
   let lastDeckState = null;
 
-  function setDeckView(showEarnings) {
-    deckShowingEarnings = !!showEarnings;
+  // Pixel-tracked 3-slide horizontal carousel state (#elTrack)
+  let deckPosPx = 0;
+  let deckTargetPx = 0;
+  let deckRaf = 0;
+  let deckLastFrame = 0;
+  let deckTau = 74;
+  let deckDragging = false;
+  let deckGestureStartSlide = 0;
+  let deckSnapTimer = null;
+  let deckLastScrollAt = 0;
+  let deckPointerDownUntil = 0;
+  let deckClickLockUntil = 0;
+
+  function getDeckSlideWidth() {
+    const vp = $('elViewport') || $('elCard');
+    return (vp && vp.clientWidth > 40) ? vp.clientWidth : 400;
+  }
+
+  function applyDeckTrackTransform(px) {
+    const tr = $('elTrack');
+    if (tr) tr.style.transform = 'translate3d(' + (-px).toFixed(2) + 'px,0,0)';
+  }
+
+  function stopDeckRaf() {
+    if (deckRaf) {
+      cancelAnimationFrame(deckRaf);
+      deckRaf = 0;
+    }
+  }
+
+  function tickDeckCarousel(now) {
+    const dt = deckLastFrame ? Math.min(48, Math.max(1, now - deckLastFrame)) : 16.67;
+    deckLastFrame = now;
+    const alpha = 1 - Math.exp(-dt / Math.max(12, deckTau));
+    deckPosPx += (deckTargetPx - deckPosPx) * alpha;
+
+    if (Math.abs(deckTargetPx - deckPosPx) < 0.35) {
+      deckPosPx = deckTargetPx;
+      applyDeckTrackTransform(Math.round(deckPosPx));
+      deckRaf = 0;
+      deckLastFrame = 0;
+      return;
+    }
+    applyDeckTrackTransform(deckPosPx);
+    deckRaf = requestAnimationFrame(tickDeckCarousel);
+  }
+
+  function kickDeckRaf() {
+    if (!deckRaf) {
+      deckLastFrame = performance.now();
+      deckRaf = requestAnimationFrame(tickDeckCarousel);
+    }
+  }
+
+  function goToDeckSlide(slideIdx, immediate) {
+    const clamped = Math.max(0, Math.min(2, Math.round(slideIdx)));
+    deckSlide = clamped;
+    deckDragging = false;
+    clearTimeout(deckSnapTimer);
+
+    const showEarn = clamped === 2;
+    deckShowingEarnings = showEarn;
+    if (!showEarn) deckPage = clamped + 1;
+
     const card = $('elCard');
-    if (card) card.classList.toggle('deck-mode', !deckShowingEarnings);
+    if (card) card.classList.toggle('deck-mode', !showEarn);
+
     clearTimeout(deckReturnTimer);
-    if (deckShowingEarnings) {
+    if (showEarn) {
       armEarningsAutoReturn();
     } else if (isEarningsRevealed()) {
       lockEarnings();
+    }
+
+    const w = getDeckSlideWidth();
+    deckTargetPx = clamped * w;
+    deckTau = 74;
+    if (immediate) {
+      stopDeckRaf();
+      deckPosPx = deckTargetPx;
+      applyDeckTrackTransform(Math.round(deckPosPx));
+    } else {
+      kickDeckRaf();
+    }
+  }
+
+  window.addEventListener('resize', () => {
+    if (deckDragging) return;
+    const w = getDeckSlideWidth();
+    deckTargetPx = deckSlide * w;
+    deckPosPx = deckTargetPx;
+    stopDeckRaf();
+    applyDeckTrackTransform(Math.round(deckPosPx));
+  });
+  window.addEventListener('pointerup', () => { deckPointerDownUntil = 0; });
+  window.addEventListener('pointercancel', () => { deckPointerDownUntil = 0; });
+
+  function setDeckView(showEarnings, immediate) {
+    if (showEarnings) {
+      goToDeckSlide(2, !!immediate);
+    } else {
+      goToDeckSlide(deckPage === 2 ? 1 : 0, !!immediate);
     }
   }
 
@@ -349,15 +443,23 @@
   }
 
   function showDeckToast(text, isErr) {
-    const lbl = $('deckLbl');
-    if (!lbl) return;
+    const lbls = [$('deckLbl'), $('deckLbl2')].filter(Boolean);
+    if (!lbls.length) return;
     clearTimeout(deckToastTimer);
-    lbl.textContent = text;
-    lbl.classList.toggle('toast', !isErr);
-    lbl.classList.toggle('toast-err', !!isErr);
+    lbls.forEach(lbl => {
+      lbl.textContent = text;
+      lbl.classList.toggle('toast', !isErr);
+      lbl.classList.toggle('toast-err', !!isErr);
+    });
     deckToastTimer = setTimeout(() => {
-      lbl.textContent = deckPage === 1 ? 'Stream Deck' : 'Stream Deck · Page 2';
-      lbl.classList.remove('toast', 'toast-err');
+      if ($('deckLbl')) {
+        $('deckLbl').textContent = 'Stream Deck';
+        $('deckLbl').classList.remove('toast', 'toast-err');
+      }
+      if ($('deckLbl2')) {
+        $('deckLbl2').textContent = 'Stream Deck · Page 2';
+        $('deckLbl2').classList.remove('toast', 'toast-err');
+      }
     }, 3400);
   }
 
@@ -391,27 +493,10 @@
     return { sub: null, on: false };
   }
 
-  function drawDeckGrid() {
-    const grid = $('deckGrid');
+  function renderDeckPageInto(grid, pageNum) {
     if (!grid) return;
-    const p1 = $('deckP1'), p2 = $('deckP2');
-    if (p1) p1.classList.toggle('sel', deckPage === 1);
-    if (p2) p2.classList.toggle('sel', deckPage === 2);
-
-    const lbl = $('deckLbl');
-    if (lbl && !lbl.classList.contains('toast') && !lbl.classList.contains('toast-err')) {
-      lbl.textContent = deckPage === 1 ? 'Stream Deck' : 'Stream Deck · Page 2';
-    }
-
-    const dot = $('deckDot');
-    if (dot) {
-      const f = (lastDeckState && lastDeckState.bridge && lastDeckState.bridge.fleet) || {};
-      dot.classList.toggle('fail', (f.fail || 0) > 0);
-      dot.classList.toggle('warn', !(f.fail > 0) && (f.warn || 0) > 0);
-    }
-
     grid.textContent = '';
-    const items = DECK_PAGES[deckPage] || DECK_PAGES[1];
+    const items = DECK_PAGES[pageNum] || DECK_PAGES[1];
     items.forEach(item => {
       const live = tileLive(item.id);
       const col = live.color || item.color;
@@ -424,8 +509,15 @@
         '<span class="dkey-ico">' + (DECK_ICONS[item.icon] || '') + '</span>' +
         '<span class="dkey-ttl ell">' + item.title + '</span>' +
         '<span class="dkey-sub mono ell">' + (live.sub || item.defSub) + '</span>';
+      btn.addEventListener('pointerdown', () => {
+        const t = performance.now();
+        deckPointerDownUntil = t + 2500;
+        deckClickLockUntil = t + 180;
+      });
       btn.addEventListener('click', ev => {
         ev.stopPropagation();
+        deckPointerDownUntil = 0;
+        deckClickLockUntil = performance.now() + 180;
         deckFiringId = item.id;
         btn.classList.add('firing');
         showDeckToast(item.title + '...', false);
@@ -439,11 +531,25 @@
     });
   }
 
+  function drawDeckGrid() {
+    const f = (lastDeckState && lastDeckState.bridge && lastDeckState.bridge.fleet) || {};
+    const isFail = (f.fail || 0) > 0;
+    const isWarn = !isFail && (f.warn || 0) > 0;
+    [$('deckDot'), $('deckDot2')].forEach(dot => {
+      if (!dot) return;
+      dot.classList.toggle('fail', isFail);
+      dot.classList.toggle('warn', isWarn);
+    });
+
+    renderDeckPageInto($('deckGrid'), 1);
+    renderDeckPageInto($('deckGrid2'), 2);
+  }
+
   function renderDeck(msg) {
     lastDeckState = msg && msg.data ? msg.data : null;
     if (!deckDefaultApplied && lastDeckState && typeof lastDeckState.defaultDeckView === 'boolean') {
       deckDefaultApplied = true;
-      setDeckView(!lastDeckState.defaultDeckView);
+      setDeckView(!lastDeckState.defaultDeckView, true);
     }
     drawDeckGrid();
   }
@@ -454,11 +560,25 @@
     showDeckToast(d.message, d.ok === false);
   }
 
-  if ($('deckP1')) $('deckP1').addEventListener('click', e => { e.stopPropagation(); deckPage = 1; drawDeckGrid(); });
-  if ($('deckP2')) $('deckP2').addEventListener('click', e => { e.stopPropagation(); deckPage = 2; drawDeckGrid(); });
-  if ($('deckToEarn')) $('deckToEarn').addEventListener('click', e => { e.stopPropagation(); setDeckView(true); });
+  if ($('elCard')) {
+    $('elCard').addEventListener('click', e => {
+      const pageBtn = e.target.closest('button[data-dpage]');
+      if (pageBtn) {
+        e.stopPropagation();
+        goToDeckSlide(pageBtn.dataset.dpage === '2' ? 1 : 0, false);
+        return;
+      }
+      const flipBtn = e.target.closest('button[data-dslide="2"]');
+      if (flipBtn) {
+        e.stopPropagation();
+        goToDeckSlide(2, false);
+        return;
+      }
+    });
+  }
   if ($('earnToDeck')) $('earnToDeck').addEventListener('click', e => { e.stopPropagation(); setDeckView(false); });
   drawDeckGrid();
+  applyDeckTrackTransform(0);
 
   // ---------- earnings (censored by default; 3 clicks reveals for 10s; click bars to inspect days) ----------
   const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -536,7 +656,7 @@
 
   if ($('elCard')) {
     $('elCard').addEventListener('click', () => {
-      if (!deckShowingEarnings) return;
+      if (!deckShowingEarnings || deckSlide !== 2 || deckDragging || performance.now() - deckLastScrollAt < 180) return;
       armEarningsAutoReturn();
       if (isEarningsRevealed()) return;
       elTapCount += 1;
@@ -655,7 +775,7 @@
 
   // ---------- optional T3 sessions switcher (activates automatically when T3SessionsUrl is configured) ----------
   const T3_TARGET_KEY = 'sidedash_t3_target';
-  const T3_PAGE_SIZE = 14;
+  const T3_PAGE_SIZE = 36;
   let lastT3Data = null;
   let t3Enabled = false;
   let t3UserChoseDates = false;
@@ -667,6 +787,8 @@
   } catch {}
   let t3Limit = T3_PAGE_SIZE;
   let lastT3Sig = '';
+  let t3ScrollBusyUntil = 0;
+  let t3DeferredTimer = null;
 
   function setUpCardMode(showT3) {
     const card = $('upCard');
@@ -755,6 +877,11 @@
       (x.envId || '') + ':' + x.threadId + ':' + x.state + ':' + x.reason + ':' + x.ago + ':' + x.title
     ).join('\n');
     if (!forceRebuild && sig === lastT3Sig) return;
+    if (!forceRebuild && performance.now() < t3ScrollBusyUntil) {
+      clearTimeout(t3DeferredTimer);
+      t3DeferredTimer = setTimeout(() => renderT3Sessions(null, false), Math.max(80, t3ScrollBusyUntil - performance.now() + 40));
+      return;
+    }
     lastT3Sig = sig;
 
     const prevScroll = list.scrollTop;
@@ -868,7 +995,10 @@
       t3Filter = b.dataset.f;
       t3Limit = T3_PAGE_SIZE;
       $('t3Filt').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
-      if ($('t3List')) $('t3List').scrollTop = 0;
+      if ($('t3List')) {
+        resetSmoothScroll($('t3List'));
+        $('t3List').scrollTop = 0;
+      }
       renderT3Sessions(null, true);
     });
   }
@@ -2103,35 +2233,150 @@
     $('pcNetWrap').classList.toggle('offline', !d.online);
   }
 
-  // ---------- bridged wheel scrolling (inactive WorkerW WebView2 + horizontal Stream Deck paging) ----------
-  let deckWheelLast = 0;
-  let deckWheelAcc = 0;
+  // ---------- 60fps pixel-tracked smooth scrolling + horizontal Stream Deck / Earnings carousel ----------
+  const smoothScrollStates = new WeakMap();
+  let wheelHitCache = { x: -999, y: -999, ts: 0, el: null };
 
-  function stepDeckCard(dir) {
-    const cur = deckShowingEarnings ? 2 : (deckPage === 2 ? 1 : 0);
-    const next = Math.max(0, Math.min(2, cur + dir));
-    if (next === cur) return;
-    if (next === 2) {
-      setDeckView(true);
-    } else {
-      deckPage = next + 1;
-      setDeckView(false);
-      drawDeckGrid();
+  function resetSmoothScroll(node) {
+    if (!node) return;
+    const st = smoothScrollStates.get(node);
+    if (!st) return;
+    if (st.raf) {
+      cancelAnimationFrame(st.raf);
+      st.raf = 0;
+    }
+    st.pos = 0;
+    st.target = 0;
+    st.lastFrame = 0;
+  }
+
+  function stepSmoothScroll(node, st, now) {
+    const dt = st.lastFrame ? Math.min(48, Math.max(1, now - st.lastFrame)) : 16.67;
+    st.lastFrame = now;
+
+    const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+    if (st.target > maxScroll) st.target = maxScroll;
+    if (st.target < 0) st.target = 0;
+
+    const alpha = 1 - Math.exp(-dt / Math.max(12, st.tau));
+    st.pos += (st.target - st.pos) * alpha;
+
+    if (Math.abs(st.target - st.pos) < 0.35) {
+      st.pos = st.target;
+      node.scrollTop = st.pos;
+      st.raf = 0;
+      st.lastFrame = 0;
+      return;
+    }
+
+    node.scrollTop = st.pos;
+    st.raf = requestAnimationFrame(t => stepSmoothScroll(node, st, t));
+  }
+
+  function applySmoothScroll(node, pxDelta, tauMs) {
+    if (!node || !pxDelta || !isFinite(pxDelta)) return;
+    const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+    if (maxScroll <= 1) return;
+
+    let st = smoothScrollStates.get(node);
+    if (!st) {
+      st = { pos: node.scrollTop, target: node.scrollTop, tau: tauMs, raf: 0, lastFrame: 0 };
+      smoothScrollStates.set(node, st);
+    }
+
+    if (!st.raf || Math.abs(node.scrollTop - st.pos) > 3) {
+      st.pos = node.scrollTop;
+      if (!st.raf) st.target = node.scrollTop;
+    }
+
+    st.tau = tauMs;
+    st.target = Math.max(0, Math.min(maxScroll, st.target + pxDelta));
+
+    if (node.id === 't3List') {
+      t3ScrollBusyUntil = performance.now() + 380;
+    }
+
+    if (!st.raf) {
+      st.lastFrame = performance.now();
+      st.raf = requestAnimationFrame(t => stepSmoothScroll(node, st, t));
     }
   }
 
-  function handleDeckCardWheel(axisDelta) {
-    if (!axisDelta) return;
-    const now = performance.now();
-    if (now - deckWheelLast < 180) return;
-    if ((deckWheelAcc > 0 && axisDelta < 0) || (deckWheelAcc < 0 && axisDelta > 0)) deckWheelAcc = 0;
-    deckWheelAcc += axisDelta;
-    if (Math.abs(deckWheelAcc) >= 60) {
-      const dir = deckWheelAcc > 0 ? 1 : -1;
-      deckWheelAcc = 0;
-      deckWheelLast = now;
-      stepDeckCard(dir);
+  function snapDeckCarousel() {
+    const w = getDeckSlideWidth();
+    const raw = deckTargetPx / w;
+    const diff = raw - deckGestureStartSlide;
+    let nextSlide;
+    if (Math.abs(diff) < 0.14) {
+      nextSlide = deckGestureStartSlide;
+    } else if (Math.abs(diff) < 1.15) {
+      nextSlide = Math.max(0, Math.min(2, deckGestureStartSlide + (diff > 0 ? 1 : -1)));
+    } else {
+      nextSlide = Math.max(0, Math.min(2, Math.round(raw)));
     }
+    goToDeckSlide(nextSlide, false);
+  }
+
+  function handleDeckCardWheel(axisDelta, isNativePx) {
+    if (!axisDelta || !isFinite(axisDelta)) return;
+    const now = performance.now();
+    if (now < deckPointerDownUntil || now < deckClickLockUntil) return;
+
+    const w = getDeckSlideWidth();
+    if (!deckDragging) {
+      deckDragging = true;
+      deckGestureStartSlide = Math.max(0, Math.min(2, Math.round(deckPosPx / w)));
+    }
+    deckLastScrollAt = now;
+
+    let dp;
+    if (isNativePx) {
+      dp = axisDelta * 1.15;
+      deckTau = 20;
+    } else {
+      const isDiscreteNotch = Math.abs(axisDelta) >= 115 && (axisDelta % 120 === 0);
+      if (isDiscreteNotch) {
+        dp = (axisDelta / 120) * (w * 0.48);
+        deckTau = 62;
+      } else {
+        dp = (axisDelta / 120) * (w * 1.35);
+        deckTau = 20;
+      }
+    }
+
+    const maxPx = 2 * w;
+    if ((deckTargetPx <= 0 && dp < 0) || (deckTargetPx >= maxPx && dp > 0)) {
+      dp *= 0.22;
+    }
+    const maxOver = w * 0.14;
+    deckTargetPx = Math.max(-maxOver, Math.min(maxPx + maxOver, deckTargetPx + dp));
+
+    kickDeckRaf();
+    clearTimeout(deckSnapTimer);
+    deckSnapTimer = setTimeout(snapDeckCarousel, 130);
+  }
+
+  function findScrollableAt(vx, vy) {
+    const now = performance.now();
+    let hit = wheelHitCache.el;
+    if (!hit || !hit.isConnected || Math.abs(vx - wheelHitCache.x) > 3 || Math.abs(vy - wheelHitCache.y) > 3 || (now - wheelHitCache.ts) > 85) {
+      hit = document.elementFromPoint(vx, vy);
+      wheelHitCache = { x: vx, y: vy, ts: now, el: hit };
+    }
+    return hit;
+  }
+
+  function resolveScrollNode(hit) {
+    if (!hit) return null;
+    const fast = hit.closest('#t3List, #tpList, #tpDetail');
+    if (fast && fast.scrollHeight > fast.clientHeight + 1) return fast;
+    let node = hit;
+    while (node && node !== document.body && node !== document.documentElement) {
+      const oy = getComputedStyle(node).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) return node;
+      node = node.parentElement;
+    }
+    return null;
   }
 
   function onWheel(msg) {
@@ -2141,37 +2386,33 @@
 
     const vx = Math.max(0, Math.min(innerWidth - 1, (isNum(msg.x) ? msg.x : 0) * innerWidth));
     const vy = Math.max(0, Math.min(innerHeight - 1, (isNum(msg.y) ? msg.y : 0) * innerHeight));
-    const hit = document.elementFromPoint(vx, vy);
+    const hit = findScrollableAt(vx, vy);
     if (!hit) return;
 
-    // Horizontal (or vertical) scroll over the top-right Stream Deck / Earnings card steps Page 1 <-> Page 2 <-> Earnings.
     if (hit.closest('#elCard')) {
-      const axis = dx !== 0 ? dx : -dy;
-      handleDeckCardWheel(axis);
+      const axis = Math.abs(dx) >= Math.abs(dy) ? dx : -dy;
+      handleDeckCardWheel(axis, false);
       return;
     }
 
-    // Vertical scroll inside any scrollable container (T3 Sessions #t3List, Teleprompter #tpList, script preview).
     if (dy !== 0) {
-      let node = hit;
-      while (node && node !== document.body && node !== document.documentElement) {
-        const oy = getComputedStyle(node).overflowY;
-        if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
-          node.scrollTop -= (dy / 120) * 84;
-          return;
-        }
-        node = node.parentElement;
+      const scroller = resolveScrollNode(hit);
+      if (scroller) {
+        const isDiscreteNotch = Math.abs(dy) >= 115 && (dy % 120 === 0);
+        const px = isDiscreteNotch ? -(dy / 120) * 76 : -(dy / 120) * 92;
+        const tau = isDiscreteNotch ? 68 : 20;
+        applySmoothScroll(scroller, px, tau);
       }
     }
   }
 
-  // Fallback native wheel listener on #elCard (for non-WorkerW fallback mode / browser preview)
+  // Fallback native wheel listener on #elCard (non-WorkerW / browser preview)
   if ($('elCard')) {
     $('elCard').addEventListener('wheel', e => {
       const axis = Math.abs(e.deltaX) >= Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (!axis) return;
       e.preventDefault();
-      handleDeckCardWheel(axis * 1.5);
+      handleDeckCardWheel(axis, true);
     }, { passive: false });
   }
 

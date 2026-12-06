@@ -43,53 +43,75 @@
     </div>
   </section>
 
-  <!-- Emulated Stream Deck (default) + on-demand $ Flip to censored Earnings -->
+  <!-- Emulated Stream Deck (Page 1 <-> Page 2 <-> Earnings pixel-tracked horizontal carousel) -->
   <section class="card el deck-mode masked" id="elCard">
-    <!-- Stream Deck face (default) -->
-    <div class="deck-face" id="deckFace">
-      <div class="deck-hd">
-        <span class="deck-brand ell">
-          <i class="deck-dot" id="deckDot"></i>
-          <span class="deck-lbl ell" id="deckLbl">Stream Deck</span>
-        </span>
-        <span class="deck-ctls">
-          <span class="deck-pages" role="group" aria-label="Deck pages">
-            <button type="button" class="sel" id="deckP1" data-dpage="1" title="Page 1: Core Rig &amp; Home">1</button>
-            <button type="button" id="deckP2" data-dpage="2" title="Page 2: Utilities &amp; Scenes">2</button>
-          </span>
-          <button type="button" class="deck-flip mono" id="deckToEarn" title="Peek Earnings ($ · auto-returns in 20s)">$</button>
-        </span>
-      </div>
-      <div class="deck-grid" id="deckGrid"></div>
-    </div>
+    <div class="el-viewport" id="elViewport">
+      <div class="el-track" id="elTrack">
+        <!-- Slide 0: Stream Deck Page 1 -->
+        <div class="el-slide deck-face" id="deckFace" data-slide="0">
+          <div class="deck-hd">
+            <span class="deck-brand ell">
+              <i class="deck-dot" id="deckDot"></i>
+              <span class="deck-lbl ell" id="deckLbl">Stream Deck</span>
+            </span>
+            <span class="deck-ctls">
+              <span class="deck-pages" role="group" aria-label="Deck pages">
+                <button type="button" class="sel" id="deckP1" data-dpage="1" title="Page 1: Core Rig &amp; Home">1</button>
+                <button type="button" id="deckP2" data-dpage="2" title="Page 2: Utilities &amp; Scenes">2</button>
+              </span>
+              <button type="button" class="deck-flip mono" id="deckToEarn" data-dslide="2" title="Peek Earnings ($ · auto-returns in 20s)">$</button>
+            </span>
+          </div>
+          <div class="deck-grid" id="deckGrid"></div>
+        </div>
 
-    <!-- Earnings face (on-demand via $ button; censored by default; 3 clicks reveals for 10s; auto-returns after 20s) -->
-    <div class="earn-face" id="earnFace" title="Click 3 times to peek for 10s">
-      <div class="el-timer-bar" id="elTimerBar"></div>
-      <div class="el-top-acts">
-        <button type="button" class="el-priv" id="elPriv" aria-live="polite" title="Click to re-censor">
-          <span class="el-pips" id="elPips"><i></i><i></i><i></i></span>
-          <span class="el-lock-ico" id="elLockIco">
-            <svg class="i" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          </span>
-          <span class="el-cd mono" id="elCd"></span>
-        </button>
-        <button type="button" class="el-back mono" id="earnToDeck" title="Return to Stream Deck">Deck</button>
+        <!-- Slide 1: Stream Deck Page 2 -->
+        <div class="el-slide deck-face" id="deckFace2" data-slide="1">
+          <div class="deck-hd">
+            <span class="deck-brand ell">
+              <i class="deck-dot" id="deckDot2"></i>
+              <span class="deck-lbl ell" id="deckLbl2">Stream Deck · Page 2</span>
+            </span>
+            <span class="deck-ctls">
+              <span class="deck-pages" role="group" aria-label="Deck pages">
+                <button type="button" data-dpage="1" title="Page 1: Core Rig &amp; Home">1</button>
+                <button type="button" class="sel" data-dpage="2" title="Page 2: Utilities &amp; Scenes">2</button>
+              </span>
+              <button type="button" class="deck-flip mono" data-dslide="2" title="Peek Earnings ($ · auto-returns in 20s)">$</button>
+            </span>
+          </div>
+          <div class="deck-grid" id="deckGrid2"></div>
+        </div>
+
+        <!-- Slide 2: Earnings face (censored by default; 3 clicks reveals for 10s; auto-returns after 20s) -->
+        <div class="el-slide earn-face" id="earnFace" data-slide="2" title="Click 3 times to peek for 10s">
+          <div class="el-timer-bar" id="elTimerBar"></div>
+          <div class="el-top-acts">
+            <button type="button" class="el-priv" id="elPriv" aria-live="polite" title="Click to re-censor">
+              <span class="el-pips" id="elPips"><i></i><i></i><i></i></span>
+              <span class="el-lock-ico" id="elLockIco">
+                <svg class="i" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <span class="el-cd mono" id="elCd"></span>
+            </button>
+            <button type="button" class="el-back mono" id="earnToDeck" title="Return to Stream Deck">Deck</button>
+          </div>
+          <div class="fig">
+            <div class="el-day-tag mono" id="elDayTag"></div>
+            <div class="big num" id="elToday">$•••<span class="cents">.••</span></div>
+            <dl class="st">
+              <div><dt>Ready to pay out</dt><dd class="mono" id="elReady">$••••</dd></div>
+              <div><dt>7d average</dt><dd class="mono" id="elAvg">$•••</dd></div>
+            </dl>
+          </div>
+          <div class="alert ell" id="elAlert" role="alert"></div>
+          <div class="bars-wrap">
+            <div class="avg-line" id="elAvgLine"></div>
+            <div class="bars" id="elBars"></div>
+          </div>
+          <div class="days mono" id="elDays"></div>
+        </div>
       </div>
-      <div class="fig">
-        <div class="el-day-tag mono" id="elDayTag"></div>
-        <div class="big num" id="elToday">$•••<span class="cents">.••</span></div>
-        <dl class="st">
-          <div><dt>Ready to pay out</dt><dd class="mono" id="elReady">$••••</dd></div>
-          <div><dt>7d average</dt><dd class="mono" id="elAvg">$•••</dd></div>
-        </dl>
-      </div>
-      <div class="alert ell" id="elAlert" role="alert"></div>
-      <div class="bars-wrap">
-        <div class="avg-line" id="elAvgLine"></div>
-        <div class="bars" id="elBars"></div>
-      </div>
-      <div class="days mono" id="elDays"></div>
     </div>
   </section>
 
@@ -136,7 +158,7 @@
           <button type="button" class="up-mode-btn mono" id="t3ToUp" title="Switch to Coming Up">Dates</button>
         </span>
       </div>
-      <ul id="t3List"></ul>
+      <div class="t3-list-wrap"><ul id="t3List"></ul></div>
       <div class="legend">
         <span><i class="dot t3d-needs"></i>Needs you <b class="mono" id="t3CntNeeds">0</b></span>
         <span><i class="dot t3d-work"></i>Working <b class="mono" id="t3CntWork">0</b></span>
