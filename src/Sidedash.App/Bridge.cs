@@ -52,6 +52,9 @@ internal sealed class Bridge
         else _ui.Post(_ => Send(m.Card, json), null);
     }
 
+    /// <summary>Posts a transient card message (e.g. deckResult/deckToast) without caching it in <see cref="_last"/> so reloads never replay stale notifications.</summary>
+    public void PostTransient(CardMessage m) => PostRaw(CardMessage.Serialize(m));
+
     /// <summary>Posts a high-frequency transient JSON message (e.g. audio spectrum) without caching it in <see cref="_last"/>.</summary>
     public void PostRaw(string json)
     {
@@ -85,6 +88,7 @@ internal sealed class Bridge
 
     private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (!ReferenceEquals(sender, _core)) return;
         if (!e.Source.StartsWith(Origin, StringComparison.OrdinalIgnoreCase)) return;
 
         string cmd;

@@ -91,8 +91,10 @@ internal sealed class DashWindow : Form
         try
         {
             var env = await CoreWebView2Environment.CreateAsync(null, _userDataDir);
+            if (IsDisposed || _web.IsDisposed) return;
             _env = env;
             await _web.EnsureCoreWebView2Async(env);
+            if (IsDisposed || _web.IsDisposed || _web.CoreWebView2 is null) return;
             var core = _web.CoreWebView2;
             if (!_screenBounds.IsEmpty) ApplyZoom();
             core.SetVirtualHostNameToFolderMapping(HostName, _webDir, CoreWebView2HostResourceAccessKind.DenyCors);
@@ -393,9 +395,10 @@ internal sealed class DashWindow : Form
               try { window.parent.postMessage(JSON.stringify({ type: 'sdVidEnded' }), '*'); } catch {}
             });
             if (!v.paused && v.readyState >= 3 && v.videoWidth > 0 && v.currentTime > 0) notify();
+            if (hookTimer) { clearInterval(hookTimer); hookTimer = 0; }
           }
+          var hookTimer = setInterval(hookVid, 250);
           hookVid();
-          setInterval(hookVid, 150);
 
           window.addEventListener('message', function(e) {
             if (!e.data || typeof e.data !== 'string') return;

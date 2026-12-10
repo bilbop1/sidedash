@@ -217,11 +217,18 @@ internal sealed class InputForwarder : IDisposable
 
     private void Unhook(string why)
     {
-        if (_hook == IntPtr.Zero) return;
+        if (_hook == IntPtr.Zero)
+        {
+            _inside = false;
+            _buttons = 0;
+            _target = IntPtr.Zero;
+            return;
+        }
         Native.UnhookWindowsHookEx(_hook);
         _hook = IntPtr.Zero;
         _inside = false;
         _buttons = 0;
+        _target = IntPtr.Zero;
         Log.Info($"input hook: removed ({why})");
     }
 
@@ -279,6 +286,8 @@ internal sealed class InputForwarder : IDisposable
 
             case Native.WM_MOUSEWHEEL when overDash:
             case Native.WM_MOUSEHWHEEL when overDash:
+                // Never forward wheel paging mid-click/drag so an accidental wheel tilt cannot swap pages before mouseup.
+                if (_buttons != 0) return true;
                 var delta = unchecked((short)(info.mouseData >> 16));
                 if (delta != 0)
                 {

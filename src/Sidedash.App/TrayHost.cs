@@ -34,9 +34,10 @@ internal sealed class TrayHost : ApplicationContext
     private bool _exiting;
     private long _lastClickTick = long.MinValue / 2;
     private int _relocateGeneration;
+    private int _dashGeneration;
     private static readonly TimeSpan RebuildEvery = TimeSpan.FromMinutes(1);
     private DateTime _lastRebuild = DateTime.MinValue;
-    private bool _rebuildPending;
+    private int _rebuildPendingGen;
     private readonly object _wheelGate = new();
     private double _wheelX;
     private double _wheelY;
@@ -123,7 +124,8 @@ internal sealed class TrayHost : ApplicationContext
 
     private void CreateDash()
     {
-        if (_exiting) return;
+        if (_exiting || _dash is not null) return;
+        _recreate.Stop();
         if (Native.FindWindow("Progman", null) == IntPtr.Zero)
         {
             Log.Info("desktop not ready yet, retrying");
@@ -131,15 +133,25 @@ internal sealed class TrayHost : ApplicationContext
             return;
         }
 
+        var gen = ++_dashGeneration;
+        _rebuildPendingGen = 0;
         var dash = new DashWindow(_opt.WebDir, Path.Combine(_opt.DataDir, "WebView2"), _opt.AllowWorkerW);
-        dash.CoreReady += Bridge.Attach;
+        dash.CoreReady += core =>
+        {
+            if (_exiting || gen != _dashGeneration || !ReferenceEquals(dash, _dash) || _rebuildPendingGen == gen) return;
+            Bridge.Attach(core);
+        };
         dash.WebFocused += () =>
         {
+            if (_exiting || !ReferenceEquals(dash, _dash)) return;
             var tick = Environment.TickCount64 - 500;
             _ui.Post(_ => _guard.RestoreIfStolen(tick), null);
         };
-        dash.AttachRetryDue += () => Relocate("desktop layer retry");
-        dash.BrowserFailed += () => _ui.Post(_ => OnBrowserFailed(dash), null);
+        dash.AttachRetryDue += () =>
+        {
+            if (!_exiting && ReferenceEquals(dash, _dash)) Relocate("desktop layer retry");
+        };
+        dash.BrowserFailed += () => _ui.Post(_ => OnBrowserFailed(dash, gen), null);
         dash.HandleDestroyed += (_, _) => OnDashHandleDestroyed(dash);
         _dash = dash;
         _ = dash.Handle;
@@ -155,34 +167,42 @@ internal sealed class TrayHost : ApplicationContext
         _input.Suspend();
         Bridge.Detach();
         _dash = null;
-        _ui.Post(_ => { dash.Dispose(); _recreate.Start(); }, null);
+        _rebuildPendingGen = 0;
+        _ui.Post(_ =>
+        {
+            dash.Dispose();
+            if (!_exiting && _dash is null) _recreate.Start();
+        }, null);
     }
 
     /// <summary>
-    /// The WebView2 browser process died. Dispose the dash and build a new one through <see cref="CreateDash"/>, at most once a
-    /// minute (a browser that dies on start must not spin). A request inside the window is deferred, not dropped.
+    /// The WebView2 browser process died. Immediately suspend input &amp; detach bridge so zero clicks/wheel
+    /// events fire into a dead browser, then rebuild through <see cref="CreateDash"/> (at most once a minute).
     /// </summary>
-    private void OnBrowserFailed(DashWindow dash)
+    private void OnBrowserFailed(DashWindow dash, int gen)
     {
-        if (_exiting || !ReferenceEquals(dash, _dash)) return;
+        if (_exiting || gen != _dashGeneration || !ReferenceEquals(dash, _dash)) return;
+        _input.Suspend();
+        Bridge.Detach();
+
         var wait = _lastRebuild + RebuildEvery - DateTime.UtcNow;
         if (wait > TimeSpan.Zero)
         {
-            if (_rebuildPending) return;
-            _rebuildPending = true;
-            Log.Info($"dash rebuild deferred {Math.Ceiling(wait.TotalSeconds)} s (limit: once a minute)");
+            if (_rebuildPendingGen == gen) return;
+            _rebuildPendingGen = gen;
+            Log.Info($"dash rebuild deferred {Math.Ceiling(wait.TotalSeconds)} s (limit: once a minute; input suspended)");
             _ = Task.Delay(wait).ContinueWith(_ => _ui.Post(_ =>
             {
-                _rebuildPending = false;
-                OnBrowserFailed(dash);
+                if (_rebuildPendingGen != gen) return;
+                _rebuildPendingGen = 0;
+                OnBrowserFailed(dash, gen);
             }, null), TaskScheduler.Default);
             return;
         }
 
         _lastRebuild = DateTime.UtcNow;
+        _rebuildPendingGen = 0;
         Log.Info("rebuilding the dash after a WebView2 browser crash");
-        _input.Suspend();
-        Bridge.Detach();
         _dash = null;
         dash.Close();
         dash.Dispose();
@@ -193,6 +213,18 @@ internal sealed class TrayHost : ApplicationContext
     {
         Log.Info("Explorer restarted");
         if (_dash is null) { _recreate.Stop(); CreateDash(); }
+        else if (_rebuildPendingGen == _dashGeneration)
+        {
+            // Browser had died and was waiting on cooldown while Explorer restarted -> rebuild cleanly now
+            var stale = _dash;
+            _dash = null;
+            _rebuildPendingGen = 0;
+            _input.Suspend();
+            Bridge.Detach();
+            stale.Close();
+            stale.Dispose();
+            CreateDash();
+        }
         else Relocate("explorer restarted");
     }
 
