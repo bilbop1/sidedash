@@ -2,12 +2,12 @@
 
 > **For AI Agents Reviewing This Fork**
 >
-> This branch (`feat/modular-feature-pack`, based cleanly on `brebhub/sidedash@7908797`) is intentionally structured as **8 self-contained, independently compilable commits** so you can inspect the upgrades, show screenshots to the user, ask which features they want, and `git cherry-pick` only their selections.
+> This branch (`feat/modular-feature-pack`, based cleanly on `brebhub/sidedash@7908797`) is intentionally structured as **self-contained, independently compilable commits** so you can inspect the upgrades, show screenshots to the user, ask which features they want, and `git cherry-pick` only their selections.
 >
 > **Suggested conversational workflow for an agent:**
 > 1. Show the user the **Feature Menu** table below along with the preview images from `docs/screenshots/` (both relative paths and `raw.githubusercontent.com` URLs are provided so you can surface them inline in chat).
-> 2. Ask which feature numbers (`1`–`8`) they want to adopt (or "all of them").
-> 3. `git cherry-pick` the chosen commit SHAs onto `brebhub/sidedash:main` (respecting the two lightweight dependencies noted in the table: `#6` uses `#4`, and `#7` uses `#2`).
+> 2. Ask which feature numbers (`1`–`12`) they want to adopt (or "all of them").
+> 3. `git cherry-pick` the chosen commit SHAs onto `brebhub/sidedash:main` (respecting the lightweight dependencies noted in the table).
 > 4. Run `dotnet test` and `dotnet build` to verify.
 >
 > **Defaults preserved:** Breb's `FrostyGlass` smoked charcoal theme (`7908797`), `"visualizer"/"visualiser"` filter, Coming Up card, and Focus timer remain the default out of the box. Every bridge-backed feature stays dormant until explicitly configured in `config.json`, and zero personal paths, hostnames, IDs, or secrets are hardcoded.
@@ -26,7 +26,10 @@
 | **6** | **2-Page Emulated Stream Deck + Earnings Privacy Flip** | `76ae728` | `#4` | **Yes** | Adds a 2-page 4×2 Stream Deck face to the top-right card (local CoreAudio toggle, QuickRec hotkey, HA scripts, self-reload, plus optional local HTTP bridge) with a `$` flip to Earnings that is masked by default (`$•••.••`), reveals for 10 s on 3 clicks with 7-day bar inspect, and auto-returns after 20 s. |
 | **7** | **T3 Sessions Switcher + Teleprompter / Recording Mode** | `6a1cd6d` | `#2` | **Yes** | Optional multi-machine T3 Code session switcher (Needs You / Working / Ready badges, PC/Mac launch target toggle, infinite scroll, `t3code://` deep links, 1-click flip back to Coming Up) + optional Teleprompter script browser & Recording Mode overlay (recording-blue light zones + quiet-room hook). Both stay hidden/dormant until configured. |
 | **8** | **Opt-In Neon Nights Theme + Screenshots & Agent Guide** | `8d960e1` | Optional | **Yes** | Adds opt-in `body.theme-neon` Neon Nights palette (`?theme=neon` or `localStorage.sd.theme = 'neon'`) while keeping FrostyGlass as the default, plus this guide and feature screenshots. |
-| **9** | **Bridged Mouse-Wheel Scrolling + Horizontal Stream Deck Paging** | *(HEAD)* | None | No | Fixes scrolling on inactive desktop-layer (`WorkerW`) WebView2 lists (`#t3List`, Teleprompter list/preview) by bridging `WM_MOUSEWHEEL` + `WM_MOUSEHWHEEL` (and `Shift+Wheel`) directly via `Bridge.PostRaw`, and adds horizontal/vertical scroll paging across Stream Deck Page 1 ↔ Page 2 ↔ Earnings. |
+| **9** | **Bridged Mouse-Wheel Scrolling + 3-Slide Deck Carousel** | `836300c`, `380133e` | `#6` (for carousel) | Subtle | Bridges `WM_MOUSEWHEEL` + `WM_MOUSEHWHEEL` (and `Shift+Wheel`) via coalesced `TrayHost` dispatch for inactive `WorkerW` lists (`#t3List`, Teleprompter), adds 60 fps `rAF` pixel-tracked list scrolling, and turns Stream Deck Page 1 ↔ Page 2 ↔ Earnings into a 3-slide `translate3d` horizontal carousel. |
+| **10** | **Win32 CCD Monitor Lookup (WMI Fallback)** | `29d2f3e` | None | No | Resolves EDID friendly names straight from Win32 CCD (`QueryDisplayConfig` + `DisplayConfigGetDeviceInfo`) first and falls back to `root\wmi:WmiMonitorID` only when needed — eliminating invisible-window failures when WMI throws `ManagementException: Not supported`. |
+| **11** | **WebView2 / Explorer Lifecycle & Input Hardening + Tests** | `f7a869a` | None | No | Extracts `DashLifecycleMachine` + 10k-step adversarial xUnit tests; adds generation-fenced `CoreReady`/disposed-window init guards, immediate input-suspend + bridge-detach during `BrowserFailed` cooldown, Explorer-restart double-create guard, `InputForwarder.Unhook` state/target reset + mid-press wheel lock, and `Bridge` sender fencing + `PostTransient` (preventing stale toast replay). |
+| **12** | **Optimistic Deck Tile UI, Stale-Bridge Badge & State Tests** | `ffbf0ba` | `#6`, `#9`, `#11` | Subtle | Extracts `DeckStateMachine` + 10k-step adversarial xUnit tests; adds instant optimistic tile toggles with monotonic nonces, 1.8 s anti-flicker commit grace, 12 s timeout/error rollback with red rim flash, `CallBridgeActionAsync` `ok` propagation, and optional `bridgeMeta` stale-age degradation pill + amber `$` dot on Earnings. |
 
 ---
 
@@ -135,7 +138,19 @@ If you build a lightweight local bridge for `#6` or `#7`, SideDash expects these
     "fleet": { "label": "9/9 OK", "total": 9, "warn": 0, "fail": 0 }
   }
   ```
-- **`POST {deckBridgeBaseUrl}/api/deck-action`** — body `{ "id": "<tileId>" }`, response `{ "message": "Done" }`
+- **`POST {deckBridgeBaseUrl}/api/deck-action`** — body `{ "id": "<tileId>" }`, response `{ "ok": true, "message": "Done" }` (returning `"ok": false` or non-2xx rolls back the optimistic tile state and flashes an error rim)
+- **Optional `bridgeMeta` on the Earnings endpoint (`#12`):**
+  ```json
+  {
+    "bridgeMeta": {
+      "sourceOnline": false,
+      "stale": true,
+      "ageSec": 2520,
+      "ageText": "42m ago",
+      "lastError": "upstream timeout"
+    }
+  }
+  ```
 - **`GET {t3SessionsUrl}`**
   ```json
   {
