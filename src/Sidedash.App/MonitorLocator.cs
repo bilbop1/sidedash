@@ -1,10 +1,86 @@
 using System.Management;
+using System.Runtime.InteropServices;
 
 namespace Sidedash.App;
 
 /// <summary>Finds a monitor by its EDID friendly name, never by display index.</summary>
 internal static class MonitorLocator
 {
+    private const uint QDC_ONLY_ACTIVE_PATHS = 2;
+    private const int DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1;
+    private const int DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LUID { public uint LowPart; public int HighPart; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_PATH_SOURCE_INFO
+    {
+        public LUID adapterId; public uint id; public uint modeInfoIdx; public uint statusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_RATIONAL { public uint Numerator; public uint Denominator; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_PATH_TARGET_INFO
+    {
+        public LUID adapterId; public uint id; public uint modeInfoIdx; public uint outputTechnology;
+        public uint rotation; public uint scaling; public DISPLAYCONFIG_RATIONAL refreshRate;
+        public uint scanLineOrdering; [MarshalAs(UnmanagedType.Bool)] public bool targetAvailable; public uint statusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_PATH_INFO
+    {
+        public DISPLAYCONFIG_PATH_SOURCE_INFO sourceInfo;
+        public DISPLAYCONFIG_PATH_TARGET_INFO targetInfo;
+        public uint flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_MODE_INFO
+    {
+        public uint infoType; public uint id; public LUID adapterId;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)] public byte[] padding;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DISPLAYCONFIG_DEVICE_INFO_HEADER
+    {
+        public int type; public uint size; public LUID adapterId; public uint id;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DISPLAYCONFIG_SOURCE_DEVICE_NAME
+    {
+        public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string viewGdiDeviceName;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DISPLAYCONFIG_TARGET_DEVICE_NAME
+    {
+        public DISPLAYCONFIG_DEVICE_INFO_HEADER header;
+        public uint flags; public uint outputTechnology; public ushort edidManufactureId; public ushort edidProductCodeId;
+        public uint connectorInstance;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string monitorFriendlyDeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string monitorDevicePath;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern int GetDisplayConfigBufferSizes(uint flags, out uint numPathArrayElements, out uint numModeInfoArrayElements);
+
+    [DllImport("user32.dll")]
+    private static extern int QueryDisplayConfig(uint flags, ref uint numPathArrayElements, [Out] DISPLAYCONFIG_PATH_INFO[] pathArray,
+        ref uint numModeInfoArrayElements, [Out] DISPLAYCONFIG_MODE_INFO[] modeInfoArray, IntPtr currentTopologyId);
+
+    [DllImport("user32.dll")]
+    private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_SOURCE_DEVICE_NAME requestPacket);
+
+    [DllImport("user32.dll")]
+    private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_TARGET_DEVICE_NAME requestPacket);
+
     /// <summary>
     /// Bounds (physical pixels, virtual-screen coordinates) of the active monitor whose EDID
     /// <c>UserFriendlyName</c> equals <paramref name="monitorName"/>, or null when it is not connected and enabled.
@@ -13,6 +89,11 @@ internal static class MonitorLocator
     public static Rectangle? Find(string monitorName)
     {
         if (string.IsNullOrWhiteSpace(monitorName)) return null;
+
+        // Primary: Win32 CCD (QueryDisplayConfig) reads EDID friendly names straight from the display driver
+        // with zero WMI dependency (immune to WmiMonitorID ManagementException: Not supported).
+        var ccd = FindViaDisplayConfig(monitorName);
+        if (ccd is not null) return ccd;
 
         var instances = FindInstances(monitorName);
         if (instances.Count == 0) return null;
@@ -32,6 +113,63 @@ internal static class MonitorLocator
             foreach (var o in outputs)
                 if (o.Interface.Contains($"#{code}#", StringComparison.OrdinalIgnoreCase)) return o.Screen.WorkingArea;
 
+        return null;
+    }
+
+    private static Rectangle? FindViaDisplayConfig(string monitorName)
+    {
+        try
+        {
+            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out var pathCount, out var modeCount) != 0 || pathCount == 0)
+                return null;
+
+            var paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
+            var modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
+                return null;
+
+            var screens = Screen.AllScreens;
+            for (var i = 0; i < pathCount; i++)
+            {
+                var target = new DISPLAYCONFIG_TARGET_DEVICE_NAME
+                {
+                    header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+                    {
+                        type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                        size = (uint)Marshal.SizeOf<DISPLAYCONFIG_TARGET_DEVICE_NAME>(),
+                        adapterId = paths[i].targetInfo.adapterId,
+                        id = paths[i].targetInfo.id,
+                    }
+                };
+                if (DisplayConfigGetDeviceInfo(ref target) != 0) continue;
+
+                var friendly = (target.monitorFriendlyDeviceName ?? "").Trim();
+                if (!string.Equals(friendly, monitorName, StringComparison.OrdinalIgnoreCase)) continue;
+
+                var source = new DISPLAYCONFIG_SOURCE_DEVICE_NAME
+                {
+                    header = new DISPLAYCONFIG_DEVICE_INFO_HEADER
+                    {
+                        type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                        size = (uint)Marshal.SizeOf<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(),
+                        adapterId = paths[i].sourceInfo.adapterId,
+                        id = paths[i].sourceInfo.id,
+                    }
+                };
+                if (DisplayConfigGetDeviceInfo(ref source) != 0) continue;
+
+                var gdi = (source.viewGdiDeviceName ?? "").Trim();
+                foreach (var s in screens)
+                {
+                    if (string.Equals(s.DeviceName, gdi, StringComparison.OrdinalIgnoreCase))
+                        return s.WorkingArea;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("QueryDisplayConfig monitor lookup failed", ex);
+        }
         return null;
     }
 
