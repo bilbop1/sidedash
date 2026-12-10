@@ -137,11 +137,17 @@ body{user-select:none;-webkit-user-select:none}
 .v2 .deck-pages button:hover{color:var(--t1)}
 .v2 .deck-pages button.sel{background:var(--hover);color:var(--t1);box-shadow:inset 0 0 0 1px var(--line2)}
 .v2 .deck-flip{
-  height:22px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;
+  position:relative;height:22px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:700;
   color:var(--t3);background:rgba(255,255,255,.05);border:1px solid var(--line);
   transition:color 140ms var(--ease),border-color 140ms var(--ease),background-color 140ms var(--ease);
 }
 .v2 .deck-flip:hover{color:var(--money-hi);border-color:rgba(74,222,128,.45);background:rgba(34,197,94,.14)}
+.v2 .deck-flip .earn-stale-dot{
+  display:none;position:absolute;top:-2px;right:-2px;width:6px;height:6px;border-radius:50%;
+  background:#fbbf24;box-shadow:0 0 6px rgba(251,191,36,.85);
+}
+.v2 .deck-flip.stale .earn-stale-dot{display:block}
+.v2 .deck-flip.stale{border-color:rgba(251,191,36,.45);color:#fcd34d}
 
 .v2 .deck-grid{
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));
@@ -166,11 +172,22 @@ body{user-select:none;-webkit-user-select:none}
   background:linear-gradient(180deg,color-mix(in srgb,var(--kc,var(--sky)) 20%,rgba(22,24,30,.92)) 0%,rgba(14,15,20,.95) 100%);
   border-color:color-mix(in srgb,var(--kc,var(--sky)) 54%,rgba(255,255,255,.12));
 }
+.v2 .dkey.pending{
+  border-style:dashed;
+  border-color:color-mix(in srgb,var(--kc,var(--sky)) 85%,#ffffff);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--kc,var(--sky)) 32%,transparent),0 2px 0 rgba(0,0,0,.55);
+}
+.v2 .dkey.err{
+  border-color:var(--bad)!important;
+  background:linear-gradient(180deg,rgba(120,24,38,.62) 0%,rgba(28,10,14,.94) 100%)!important;
+  box-shadow:0 0 12px rgba(255,91,91,.38),inset 0 0 0 1px rgba(255,91,91,.55);
+}
+.v2 .dkey.err .dkey-led{background:var(--bad);opacity:1;box-shadow:0 0 8px var(--bad)}
 .v2 .dkey-led{
   position:absolute;top:6px;right:6px;width:5px;height:5px;border-radius:50%;
   background:var(--kc,#94a3b8);opacity:.38;transition:opacity 140ms ease,box-shadow 140ms ease;
 }
-.v2 .dkey.on .dkey-led,.v2 .dkey.firing .dkey-led{opacity:1;box-shadow:0 0 6px var(--kc,var(--sky))}
+.v2 .dkey.on .dkey-led,.v2 .dkey.firing .dkey-led,.v2 .dkey.pending .dkey-led{opacity:1;box-shadow:0 0 6px var(--kc,var(--sky))}
 .v2 .dkey-ico{
   width:26px;height:26px;border-radius:7px;flex:none;display:flex;align-items:center;justify-content:center;
   background:color-mix(in srgb,var(--kc,var(--sky)) 16%,rgba(255,255,255,.03));
@@ -180,10 +197,17 @@ body{user-select:none;-webkit-user-select:none}
 .v2 .dkey-ttl{font-size:11px;line-height:13px;font-weight:600;color:var(--t1);width:100%}
 .v2 .dkey-sub{font-size:9.5px;line-height:11px;color:var(--t3);width:100%}
 .v2 .dkey.on .dkey-sub{color:color-mix(in srgb,var(--kc,var(--sky)) 78%,#ffffff)}
+.v2 .dkey.pending .dkey-sub{color:#fde68a}
 
 .v2 .el .el-timer-bar{position:absolute;top:0;left:0;right:0;height:2px;width:0%;background:linear-gradient(90deg,#22c55e,#4ade80);opacity:0;transition:opacity 180ms ease;pointer-events:none}
 .v2 .el.revealed .el-timer-bar{opacity:1}
 .v2 .el .el-top-acts{position:absolute;top:16px;right:18px;display:inline-flex;align-items:center;gap:5px;z-index:4}
+.v2 .el .el-stale-pill{
+  display:none;padding:3px 7px;border-radius:99px;font-size:10px;font-weight:600;
+  background:rgba(245,158,11,.16);border:1px solid rgba(251,191,36,.42);color:#fcd34d;
+  white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis;
+}
+.v2 .el .el-stale-pill.show{display:inline-flex;align-items:center}
 .v2 .el .el-priv{display:inline-flex;align-items:center;gap:6px;padding:3px 7px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:var(--t3);font-size:10.5px;pointer-events:none;transition:color 180ms ease,border-color 180ms ease,background 180ms ease}
 .v2 .el .el-back{padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line2);color:var(--t1);font-size:10.5px;font-weight:600;cursor:pointer;transition:background 140ms ease}
 .v2 .el .el-back:hover{background:var(--hover)}

@@ -82,9 +82,12 @@ internal sealed class DeckSource
         var id = args.ValueKind == JsonValueKind.Object && args.TryGetProperty("id", out var p) && p.ValueKind == JsonValueKind.String
             ? (p.GetString() ?? "").Trim()
             : "";
+        long nonce = 0;
+        if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("nonce", out var n) && n.ValueKind == JsonValueKind.Number)
+            n.TryGetInt64(out nonce);
         if (string.IsNullOrEmpty(id)) return;
 
-        Log.Info($"deck.action start: {id}");
+        Log.Info($"deck.action start: {id} (nonce={nonce})");
         var cfg = _env.Config();
         string toast;
         bool ok = true;
@@ -117,17 +120,17 @@ internal sealed class DeckSource
                         var scriptName = cfg.DeckBedtimeScript.Trim().Replace("script.", "", StringComparison.OrdinalIgnoreCase);
                         var haOff = await _ha.Call(($"/api/services/script/{scriptName}", "{}"));
                         _kickLights();
-                        var bedMsg = NormalizeBaseUrl(cfg.DeckBridgeBaseUrl) is not null
+                        (bool Ok, string Message)? bedRes = NormalizeBaseUrl(cfg.DeckBridgeBaseUrl) is not null
                             ? await CallBridgeActionAsync(cfg, "bedtime_local")
                             : null;
-                        ok = haOff.Ok;
+                        ok = haOff.Ok && (bedRes?.Ok ?? true);
                         toast = haOff.Ok
-                            ? (string.IsNullOrEmpty(bedMsg) ? "Bedtime routine complete" : $"Bedtime: {bedMsg}")
+                            ? (bedRes is null || string.IsNullOrEmpty(bedRes.Value.Message) ? "Bedtime routine complete" : $"Bedtime: {bedRes.Value.Message}")
                             : $"Bedtime failed ({haOff.Problem})";
                     }
                     else if (NormalizeBaseUrl(cfg.DeckBridgeBaseUrl) is not null)
                     {
-                        toast = await CallBridgeActionAsync(cfg, "bedtime_local");
+                        (ok, toast) = await CallBridgeActionAsync(cfg, "bedtime_local");
                     }
                     else
                     {
@@ -172,7 +175,7 @@ internal sealed class DeckSource
 
                 case "reload_dash":
                     toast = "Reloading SideDash...";
-                    PostToast(id, true, toast);
+                    PostResult(id, nonce, true, toast);
                     await Task.Delay(180);
                     RestartSelf();
                     return;
@@ -185,7 +188,7 @@ internal sealed class DeckSource
                     }
                     else
                     {
-                        toast = await CallBridgeActionAsync(cfg, id);
+                        (ok, toast) = await CallBridgeActionAsync(cfg, id);
                     }
                     break;
             }
@@ -197,28 +200,34 @@ internal sealed class DeckSource
             Log.Error($"deck.action {id} failed", ex);
         }
 
-        PostToast(id, ok, toast);
+        PostResult(id, nonce, ok, toast);
         Poller.Kick();
     }
 
-    private async Task<string> CallBridgeActionAsync(SidedashConfig cfg, string id)
+    private async Task<(bool Ok, string Message)> CallBridgeActionAsync(SidedashConfig cfg, string id)
     {
         var bridgeBase = NormalizeBaseUrl(cfg.DeckBridgeBaseUrl);
-        if (bridgeBase is null) return "Bridge not configured";
+        if (bridgeBase is null) return (false, "Bridge not configured");
 
         var payload = JsonSerializer.Serialize(new { id });
         using var content = new StringContent(payload, Encoding.UTF8, "application/json");
         using var resp = await _env.Http.PostAsync(bridgeBase + "/api/deck-action", content);
         var body = await resp.Content.ReadAsStringAsync();
         Log.Info($"deck.bridge {id} -> {(int)resp.StatusCode} {body}");
+        bool ok = resp.IsSuccessStatusCode;
+        string msg = ok ? "Done" : $"Bridge {(int)resp.StatusCode}";
         try
         {
             using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("ok", out var okProp) && (okProp.ValueKind == JsonValueKind.True || okProp.ValueKind == JsonValueKind.False))
+                ok = ok && okProp.GetBoolean();
             if (doc.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
-                return m.GetString() ?? "Done";
+                msg = m.GetString() ?? msg;
+            else if (doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String)
+                msg = e.GetString() ?? msg;
         }
         catch { }
-        return resp.IsSuccessStatusCode ? "Done" : $"Bridge {(int)resp.StatusCode}";
+        return (ok, msg);
     }
 
     private static string? NormalizeBaseUrl(string? raw) =>
@@ -226,9 +235,10 @@ internal sealed class DeckSource
             ? raw.Trim().TrimEnd('/')
             : null;
 
-    private void PostToast(string id, bool ok, string message)
+    /// <summary>Posts transient action result (NEVER cached in Bridge._last so reloads never replay stale toasts).</summary>
+    private void PostResult(string id, long nonce, bool ok, string message)
     {
-        _env.Bridge.Post(new CardMessage("deckToast", new { id, ok, message }, _env.Time.GetUtcNow(), false, null));
+        _env.Bridge.PostTransient(new CardMessage("deckResult", new { id, nonce, ok, message }, _env.Time.GetUtcNow(), false, null));
     }
 
     private static void RestartSelf()

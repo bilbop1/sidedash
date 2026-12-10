@@ -59,7 +59,7 @@
                 <button type="button" class="sel" id="deckP1" data-dpage="1" title="Page 1: Core Rig &amp; Home">1</button>
                 <button type="button" id="deckP2" data-dpage="2" title="Page 2: Utilities &amp; Scenes">2</button>
               </span>
-              <button type="button" class="deck-flip mono" id="deckToEarn" data-dslide="2" title="Peek Earnings ($ · auto-returns in 20s)">$</button>
+              <button type="button" class="deck-flip mono" id="deckToEarn" data-dslide="2" title="Peek Earnings ($ · auto-returns in 20s)">$<i class="earn-stale-dot" id="earnStaleDot"></i></button>
             </span>
           </div>
           <div class="deck-grid" id="deckGrid"></div>
@@ -77,7 +77,7 @@
                 <button type="button" data-dpage="1" title="Page 1: Core Rig &amp; Home">1</button>
                 <button type="button" class="sel" data-dpage="2" title="Page 2: Utilities &amp; Scenes">2</button>
               </span>
-              <button type="button" class="deck-flip mono" data-dslide="2" title="Peek Earnings ($ · auto-returns in 20s)">$</button>
+              <button type="button" class="deck-flip mono" data-dslide="2" title="Peek Earnings ($ · auto-returns in 20s)">$<i class="earn-stale-dot"></i></button>
             </span>
           </div>
           <div class="deck-grid" id="deckGrid2"></div>
@@ -87,6 +87,7 @@
         <div class="el-slide earn-face" id="earnFace" data-slide="2" title="Click 3 times to peek for 10s">
           <div class="el-timer-bar" id="elTimerBar"></div>
           <div class="el-top-acts">
+            <span class="el-stale-pill mono" id="elStalePill"></span>
             <button type="button" class="el-priv" id="elPriv" aria-live="polite" title="Click to re-censor">
               <span class="el-pips" id="elPips"><i></i><i></i><i></i></span>
               <span class="el-lock-ico" id="elLockIco">

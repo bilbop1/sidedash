@@ -8,4 +8,9 @@ public sealed record EarningsCard(
     int Checked,
     int Enabled,
     DateTimeOffset? CheckedAt,
-    IReadOnlyList<EarningsDay> Last7);
+    IReadOnlyList<EarningsDay> Last7,
+    bool SourceOnline = true,
+    bool BridgeStale = false,
+    int? BridgeAgeSec = null,
+    string? BridgeAgeText = null,
+    string? BridgeError = null);

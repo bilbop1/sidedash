@@ -422,6 +422,49 @@
   window.addEventListener('pointerup', () => { deckPointerDownUntil = 0; });
   window.addEventListener('pointercancel', () => { deckPointerDownUntil = 0; });
 
+  // Optimistic tile UI: immediate flip on tap, monotonic nonce commit, grace hold against poll flicker, clean rollback on error/timeout
+  const DECK_OPT_TIMEOUT_MS = 12000;
+  const DECK_COMMIT_GRACE_MS = 1800;
+  const deckPending = Object.create(null); // tileId -> { nonce, prev, opt, timer }
+  const deckCommitted = Object.create(null); // tileId -> { on, sub, until } (prevents 1-frame snap-back before Poller.Kick lands)
+  const deckErrUntil = Object.create(null); // tileId -> timestamp ms
+  let deckActionNonce = 0;
+
+  function computeOptimisticNext(id, cur) {
+    if (id === 'ps5_gaming') return { on: !cur.on, sub: !cur.on ? 'ACTIVE…' : 'Standby…' };
+    if (id === 'projector') return { on: !cur.on, sub: !cur.on ? 'HUD On…' : 'Off…' };
+    if (id === 'ac_quiet') {
+      const m = /^(\d+°)/.exec(cur.sub || '');
+      const deg = m ? m[1] + ' · ' : '';
+      return { on: !cur.on, sub: !cur.on ? deg + '20%…' : deg + 'Auto…' };
+    }
+    if (id === 'dim_screens') return { on: !cur.on, sub: !cur.on ? '20% Dim…' : '100%…' };
+    if (id === 'headset') return { on: !cur.on, sub: !cur.on ? 'Headset…' : 'Speakers…' };
+    if (id === 'bedtime') return { on: true, sub: 'Shutting…' };
+    if (id === 'all_lights_on') return { on: true, sub: 'Turning on…' };
+    if (id === 'ambient_scene') return { on: true, sub: 'Scene…' };
+    if (id === 'fleet_health') return { on: cur.on, sub: 'Checking…' };
+    return { on: cur.on, sub: 'Running…' };
+  }
+
+  function clearPendingTile(id) {
+    const p = deckPending[id];
+    if (p && p.timer) clearTimeout(p.timer);
+    delete deckPending[id];
+  }
+
+  function flashTileError(id, msg) {
+    deckErrUntil[id] = Date.now() + 1400;
+    showDeckToast(msg || (id + ' failed'), true);
+    drawDeckGrid();
+    setTimeout(() => {
+      if (Date.now() >= (deckErrUntil[id] || 0)) {
+        delete deckErrUntil[id];
+        drawDeckGrid();
+      }
+    }, 1450);
+  }
+
   function setDeckView(showEarnings, immediate) {
     if (showEarnings) {
       goToDeckSlide(2, !!immediate);
@@ -493,39 +536,69 @@
     return { sub: null, on: false };
   }
 
-  function renderDeckPageInto(grid, pageNum) {
+  function renderDeckPageInto(grid, pageNum, now) {
     if (!grid) return;
     grid.textContent = '';
     const items = DECK_PAGES[pageNum] || DECK_PAGES[1];
     items.forEach(item => {
       const live = tileLive(item.id);
+      const pending = deckPending[item.id] || null;
+      const comm = (!pending && deckCommitted[item.id] && deckCommitted[item.id].until > now) ? deckCommitted[item.id] : null;
+      const isErr = (deckErrUntil[item.id] || 0) > now;
+      const effOn = pending ? pending.opt.on : (comm ? comm.on : live.on);
+      const effSub = pending ? pending.opt.sub : (comm ? comm.sub : (live.sub || item.defSub));
       const col = live.color || item.color;
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'dkey' + (live.on ? ' on' : '') + (deckFiringId === item.id ? ' firing' : '');
+      btn.className = 'dkey'
+        + (effOn ? ' on' : '')
+        + (pending ? ' pending' : '')
+        + (isErr ? ' err' : '')
+        + (deckFiringId === item.id ? ' firing' : '');
       btn.style.setProperty('--kc', col);
       btn.innerHTML =
         '<i class="dkey-led"></i>' +
         '<span class="dkey-ico">' + (DECK_ICONS[item.icon] || '') + '</span>' +
         '<span class="dkey-ttl ell">' + item.title + '</span>' +
-        '<span class="dkey-sub mono ell">' + (live.sub || item.defSub) + '</span>';
+        '<span class="dkey-sub mono ell">' + effSub + '</span>';
       btn.addEventListener('pointerdown', () => {
         const t = performance.now();
-        deckPointerDownUntil = t + 2500;
+        deckPointerDownUntil = t + 2500; // self-expiring lease prevents wedged wheel if pointerup lost off-monitor
         deckClickLockUntil = t + 180;
       });
       btn.addEventListener('click', ev => {
         ev.stopPropagation();
         deckPointerDownUntil = 0;
         deckClickLockUntil = performance.now() + 180;
+        delete deckCommitted[item.id];
+
+        // Capture pre-tap truth (preserving original prev if user double-taps mid-flight)
+        const prev = deckPending[item.id] ? deckPending[item.id].prev : { on: live.on, sub: live.sub || item.defSub };
+        const curState = deckPending[item.id] ? deckPending[item.id].opt : prev;
+        const opt = computeOptimisticNext(item.id, curState);
+        const nonce = ++deckActionNonce;
+
+        clearPendingTile(item.id);
+        const timer = setTimeout(() => {
+          const curP = deckPending[item.id];
+          if (curP && curP.nonce === nonce) {
+            clearPendingTile(item.id);
+            flashTileError(item.id, item.title + ' timed out (rolled back)');
+          }
+        }, DECK_OPT_TIMEOUT_MS);
+        deckPending[item.id] = { nonce, prev, opt, timer };
+
         deckFiringId = item.id;
-        btn.classList.add('firing');
-        showDeckToast(item.title + '...', false);
-        send('deck.action', { id: item.id });
+        showDeckToast(item.title + '…', false);
+        drawDeckGrid();
+        send('deck.action', { id: item.id, nonce });
         setTimeout(() => {
-          if (deckFiringId === item.id) deckFiringId = '';
-          btn.classList.remove('firing');
-        }, 420);
+          if (deckFiringId === item.id) {
+            deckFiringId = '';
+            drawDeckGrid();
+          }
+        }, 320);
       });
       grid.appendChild(btn);
     });
@@ -541,8 +614,23 @@
       dot.classList.toggle('warn', isWarn);
     });
 
-    renderDeckPageInto($('deckGrid'), 1);
-    renderDeckPageInto($('deckGrid2'), 2);
+    // Subtle amber dot on $ flip buttons when the earnings bridge reports a stale/offline source
+    const em = (lastDeckState && lastDeckState.bridge && lastDeckState.bridge.earnings) || null;
+    const sourceOff = !!(em && (em.sourceOnline === false || em.upstreamOnline === false));
+    const isStale = !!(em && (em.stale || sourceOff));
+    const flipTitle = isStale
+      ? ('Peek Earnings (cached ' + (em.ageText || 'stale') + (sourceOff ? ' · source offline)' : ')'))
+      : 'Peek Earnings ($ · auto-returns in 20s)';
+    if ($('elCard')) {
+      $('elCard').querySelectorAll('.deck-flip').forEach(flipBtn => {
+        flipBtn.classList.toggle('stale', isStale);
+        flipBtn.title = flipTitle;
+      });
+    }
+
+    const now = Date.now();
+    renderDeckPageInto($('deckGrid'), 1, now);
+    renderDeckPageInto($('deckGrid2'), 2, now);
   }
 
   function renderDeck(msg) {
@@ -551,13 +639,50 @@
       deckDefaultApplied = true;
       setDeckView(!lastDeckState.defaultDeckView, true);
     }
+    // Clear commit-grace entries once fresh poll state arrives and matches (or expires)
+    const now = Date.now();
+    for (const id of Object.keys(deckCommitted)) {
+      const c = deckCommitted[id];
+      const live = tileLive(id);
+      if (!c || now >= c.until || live.on === c.on) delete deckCommitted[id];
+    }
     drawDeckGrid();
   }
 
-  function renderDeckToast(msg) {
+  function renderDeckResult(msg) {
     const d = msg && msg.data;
-    if (!d || !d.message) return;
-    showDeckToast(d.message, d.ok === false);
+    if (!d) return;
+    const id = d.id || '';
+    const nonce = isNum(d.nonce) ? d.nonce : 0;
+    const ok = d.ok !== false;
+    const text = d.message || (ok ? 'Done' : 'Action failed');
+
+    const p = id ? deckPending[id] : null;
+    if (p) {
+      // Ignore stale out-of-order reply from an earlier tap
+      if (nonce && nonce < p.nonce) return;
+      clearPendingTile(id);
+      if (ok) {
+        // Hold optimistic state briefly until Poller.Kick lands so the tile never flickers back
+        deckCommitted[id] = {
+          on: p.opt.on,
+          sub: (p.opt.sub || '').replace(/…$/, ''),
+          until: Date.now() + DECK_COMMIT_GRACE_MS
+        };
+      }
+    }
+
+    if (!ok && id) {
+      delete deckCommitted[id];
+      flashTileError(id, text);
+    } else {
+      showDeckToast(text, !ok);
+      drawDeckGrid();
+    }
+  }
+
+  function renderDeckToast(msg) {
+    renderDeckResult(msg);
   }
 
   if ($('elCard')) {
@@ -684,6 +809,12 @@
     const d = msg.data;
     if (msg.stale) return 'Can\'t reach the earnings server' + (msg.updatedText ? ', ' + msg.updatedText : '');
     if (!d) return '';
+    if (d.sourceOnline === false) {
+      return 'Source offline · cached ' + (d.bridgeAgeText || 'stale');
+    }
+    if (d.bridgeStale) {
+      return 'Cached ' + (d.bridgeAgeText || 'stale') + ' · waiting for refresh';
+    }
     if (isNum(d.checked) && isNum(d.enabled) && d.checked < d.enabled) {
       const n = d.enabled - d.checked;
       return n + ' of ' + d.enabled + ' account' + (d.enabled === 1 ? '' : 's') + ' failed in the last run';
@@ -701,6 +832,19 @@
     const problem = earningsProblem(msg);
     $('elAlert').textContent = problem;
     if ($('elCard')) $('elCard').classList.toggle('bad', !!problem);
+
+    const stalePill = $('elStalePill');
+    if (stalePill) {
+      const isDegraded = !!(msg.stale || (d && (d.sourceOnline === false || d.bridgeStale)));
+      if (isDegraded) {
+        const ageTxt = (d && d.bridgeAgeText) || (msg.updatedText || 'cached');
+        stalePill.textContent = (d && d.sourceOnline === false) ? ('offline · ' + ageTxt) : ('cached · ' + ageTxt);
+        stalePill.classList.add('show');
+      } else {
+        stalePill.textContent = '';
+        stalePill.classList.remove('show');
+      }
+    }
     updateEarningsPrivacyUi();
     if (!d) return;
 
@@ -2418,7 +2562,7 @@
 
   // ---------- dispatch ----------
   const RENDER = {
-    weather: renderWeather, deck: renderDeck, deckToast: renderDeckToast, earnings: renderEarnings,
+    weather: renderWeather, deck: renderDeck, deckResult: renderDeckResult, deckToast: renderDeckToast, earnings: renderEarnings,
     comingUp: renderComingUp, t3Sessions: renderT3Sessions, teleprompter: renderTeleprompter,
     lights: renderLights, media: renderMedia, musicVideo: renderMusicVideo, shortcuts: renderShortcuts, pc: renderPc
   };

@@ -55,13 +55,48 @@ public static class ElevenLabsMapper
 
         var enabled = root.GetProperty("summary").GetProperty("enabledCount").GetInt32();
 
+        var sourceOnline = true;
+        var bridgeStale = false;
+        int? bridgeAgeSec = null;
+        string? bridgeAgeText = null;
+        string? bridgeError = null;
+        if (root.TryGetProperty("bridgeMeta", out var meta) && meta.ValueKind == JsonValueKind.Object)
+        {
+            if (TryReadBool(meta, "sourceOnline", out var so) || TryReadBool(meta, "upstreamOnline", out so))
+                sourceOnline = so;
+            if (TryReadBool(meta, "stale", out var st))
+                bridgeStale = st;
+            if (meta.TryGetProperty("ageSec", out var ag) && ag.ValueKind == JsonValueKind.Number && ag.TryGetInt32(out var agVal))
+                bridgeAgeSec = agVal;
+            if (meta.TryGetProperty("ageText", out var at) && at.ValueKind == JsonValueKind.String)
+                bridgeAgeText = at.GetString();
+            if (meta.TryGetProperty("lastError", out var le) && le.ValueKind == JsonValueKind.String)
+                bridgeError = le.GetString();
+        }
+
         return new EarningsCard(
             todayAmount,
             ReadDecimal(latest, "eligibleTotal") ?? 0m,
             latest.GetProperty("successfulCount").GetInt32(),
             enabled,
             checkedAt,
-            last7);
+            last7,
+            sourceOnline,
+            bridgeStale,
+            bridgeAgeSec,
+            bridgeAgeText,
+            bridgeError);
+    }
+
+    private static bool TryReadBool(JsonElement obj, string name, out bool value)
+    {
+        if (obj.TryGetProperty(name, out var prop) && (prop.ValueKind == JsonValueKind.True || prop.ValueKind == JsonValueKind.False))
+        {
+            value = prop.GetBoolean();
+            return true;
+        }
+        value = default;
+        return false;
     }
 
     private static decimal? ReadDecimal(JsonElement obj, string name) =>
