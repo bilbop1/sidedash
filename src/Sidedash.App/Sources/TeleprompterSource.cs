@@ -18,6 +18,7 @@ internal sealed class TeleprompterSource
     private readonly HaClient _ha;
     private readonly Action _kickLights;
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _recordingTransition = new(1, 1);
     private bool _recording;
     private bool _quietHookActive;
     private bool _quietPref = true;
@@ -146,6 +147,14 @@ internal sealed class TeleprompterSource
 
     private async Task ToggleRecordingAsync(JsonElement args)
     {
+        // An OFF command must see whether the preceding ON hook actually succeeded.
+        await _recordingTransition.WaitAsync();
+        try { await ApplyRecordingToggleAsync(args); }
+        finally { _recordingTransition.Release(); }
+    }
+
+    private async Task ApplyRecordingToggleAsync(JsonElement args)
+    {
         bool quietAc = _quietPref;
         if (args.ValueKind == JsonValueKind.Object && args.TryGetProperty("quietAc", out var qa) &&
             (qa.ValueKind == JsonValueKind.True || qa.ValueKind == JsonValueKind.False))
@@ -227,9 +236,21 @@ internal sealed class TeleprompterSource
             };
             p.Start();
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await p.WaitForExitAsync(cts.Token);
-            var stdout = (await p.StandardOutput.ReadToEndAsync()).Trim();
-            Log.Info($"record.hook exit={p.ExitCode} {stdout}");
+            // Drain both pipes while the hook runs. Do not retain or log private hook output.
+            var stdout = p.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cts.Token);
+            var stderr = p.StandardError.BaseStream.CopyToAsync(Stream.Null, cts.Token);
+            try
+            {
+                await Task.WhenAll(stdout, stderr, p.WaitForExitAsync(cts.Token)).WaitAsync(cts.Token);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                try { p.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { } // Already exited.
+                Log.Info("record.hook timed out");
+                return false;
+            }
+            Log.Info($"record.hook exit={p.ExitCode}");
             return p.ExitCode == 0;
         }
         catch (Exception ex)

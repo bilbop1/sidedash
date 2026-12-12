@@ -1,9 +1,28 @@
+using System.Diagnostics;
 using Sidedash.Core.Storage;
 
 namespace Sidedash.App;
 
 internal static class Program
 {
+    private static bool _restartRequested;
+
+    internal static void RequestRestart()
+    {
+        _restartRequested = true;
+        Application.Exit();
+    }
+
+    internal static ProcessStartInfo RelaunchInfo(string exe, string[] args)
+    {
+        var info = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
+        // When launched via dotnet Sidedash.dll, Main receives only the app arguments.
+        if (string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase))
+            info.ArgumentList.Add(Environment.GetCommandLineArgs()[0]);
+        foreach (var arg in args) info.ArgumentList.Add(arg);
+        return info;
+    }
+
     /// <summary>
     /// Flags (diagnostics only):
     /// <c>--monitor NAME</c> overrides the configured EDID monitor name;
@@ -12,6 +31,26 @@ internal static class Program
     /// </summary>
     [STAThread]
     private static int Main(string[] args)
+    {
+        var result = Run(args);
+        // Run has disposed the tray and single-instance mutex before we start the replacement.
+        if (_restartRequested)
+        {
+            try
+            {
+                var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Missing app path");
+                using var next = Process.Start(RelaunchInfo(exe, args));
+            }
+            catch (Exception ex)
+            {
+                Log.Error("deck.reload failed", ex);
+                return 1;
+            }
+        }
+        return result;
+    }
+
+    private static int Run(string[] args)
     {
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Sidedash");
         Log.Init(dataDir);

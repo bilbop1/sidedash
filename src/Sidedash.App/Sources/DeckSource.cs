@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Sidedash.App.Controls;
@@ -177,7 +176,7 @@ internal sealed class DeckSource
                     toast = "Reloading SideDash...";
                     PostResult(id, nonce, true, toast);
                     await Task.Delay(180);
-                    RestartSelf();
+                    Program.RequestRestart();
                     return;
 
                 default:
@@ -239,28 +238,5 @@ internal sealed class DeckSource
     private void PostResult(string id, long nonce, bool ok, string message)
     {
         _env.Bridge.PostTransient(new CardMessage("deckResult", new { id, nonce, ok, message }, _env.Time.GetUtcNow(), false, null));
-    }
-
-    private static void RestartSelf()
-    {
-        try
-        {
-            var exe = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(exe) && File.Exists(exe))
-            {
-                // Spawn delayed relauncher so the single-instance mutex releases cleanly
-                var ps = $"Start-Sleep -Milliseconds 650; Start-Process -FilePath '{exe.Replace("'", "''")}'";
-                Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -WindowStyle Hidden -Command \"{ps}\"")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                });
-            }
-            System.Windows.Forms.Application.Exit();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("deck.reload failed", ex);
-        }
     }
 }
