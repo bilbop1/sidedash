@@ -2,13 +2,13 @@
 
 > **For AI Agents Reviewing This Fork**
 >
-> This branch (`feat/modular-feature-pack`, based cleanly on `brebhub/sidedash@7908797`) is intentionally structured as **self-contained, independently compilable commits** so you can inspect the upgrades, show screenshots to the user, ask which features they want, and `git cherry-pick` only their selections.
+> Compare the actual checkout, including uncommitted changes, with this fork's `feat/modular-feature-pack`. Use the common ancestor to distinguish this fork's additions from local changes. Check patch equivalence and current behavior too. A matching commit ID alone can miss an independently implemented feature.
 >
 > **Suggested conversational workflow for an agent:**
-> 1. Show the user the **Feature Menu** table below along with the preview images from `docs/screenshots/` (both relative paths and `raw.githubusercontent.com` URLs are provided so you can surface them inline in chat).
-> 2. Ask which feature numbers (`1`–`13`) they want to adopt (or "all of them").
-> 3. `git cherry-pick` the chosen commit SHAs onto `brebhub/sidedash:main` (respecting the lightweight dependencies noted in the table).
-> 4. Run `dotnet test` and `dotnet build` to verify.
+> 1. Read only. For each feature say **already here**, **missing**, **partly present**, or **conflict**. Explain the visible difference, dependencies and risks. Show the relevant previews below.
+> 2. Ask which changes to take. Offer the transcript tray, optional dashboard integration, hardware key, fast local model and paid speaker labels separately. Wait for the answer before editing, installing or enabling anything.
+> 3. Keep the current theme, settings, private files and unrelated edits. Apply only selected patches and agreed prerequisites. Stop on a conflict. Never reset a checkout to the fork.
+> 4. Run the relevant tests. Report separately what was compared, changed, installed, started and verified. A build cannot verify clipboard delivery, speaker labels or a physical device.
 >
 > **Defaults preserved:** Breb's `FrostyGlass` smoked charcoal theme (`7908797`), `"visualizer"/"visualiser"` filter, Coming Up card, and Focus timer remain the default out of the box. Every bridge-backed feature stays dormant until explicitly configured in `config.json`, and zero personal paths, hostnames, IDs, or secrets are hardcoded.
 
@@ -30,7 +30,15 @@
 | **10** | **Win32 CCD Monitor Lookup (WMI Fallback)** | `29d2f3e` | None | No | Resolves EDID friendly names straight from Win32 CCD (`QueryDisplayConfig` + `DisplayConfigGetDeviceInfo`) first and falls back to `root\wmi:WmiMonitorID` only when needed — eliminating invisible-window failures when WMI throws `ManagementException: Not supported`. |
 | **11** | **WebView2 / Explorer Lifecycle & Input Hardening + Tests** | `f7a869a` | None | No | Extracts `DashLifecycleMachine` + 10k-step adversarial xUnit tests; adds generation-fenced `CoreReady`/disposed-window init guards, immediate input-suspend + bridge-detach during `BrowserFailed` cooldown, Explorer-restart double-create guard, `InputForwarder.Unhook` state/target reset + mid-press wheel lock, and `Bridge` sender fencing + `PostTransient` (preventing stale toast replay). |
 | **12** | **Optimistic Deck Tile UI, Stale-Bridge Badge & State Tests** | `ffbf0ba` | `#6`, `#9`, `#11` | Subtle | Extracts `DeckStateMachine` + 10k-step adversarial xUnit tests; adds instant optimistic tile toggles with monotonic nonces, 1.8 s anti-flicker commit grace, 12 s timeout/error rollback with red rim flash, `CallBridgeActionAsync` `ok` propagation, and optional `bridgeMeta` stale-age degradation pill + amber `$` dot on Earnings. |
-| **13** | [Offline transcript control](../scripts/desk_transcript/README.md) | `git log -1 --format=%h -- scripts/desk_transcript/DeskTranscript.cs` | Deck header (#6, #12) and local helper | Opt-in | Copy the last 2 to 5 minutes of microphone and playback audio as text. Optional hardware key. Requires explicit Start. |
+| **13** | [Transcript controls](../scripts/desk_transcript/README.md) | `c65e3e8` | Deck header (#6, #12) and Windows helper | Opt-in | Copy 2 to 5 minutes of microphone and PC audio. Hardware key optional. Requires explicit Start. |
+| **14** | [Faster copies and optional speaker labels](../scripts/desk_transcript/README.md#optional-recognition-settings) | `cf628a5` | Existing #13 helper or standalone files below | Opt-in | Smaller offline model and better turn ordering. ElevenLabs on Copy is separate, billed, and off by default. |
+
+### Take just the transcript
+
+- **Already have #13?** Review and cherry-pick `cf628a5` for the helper and tests only. No dashboard rebuild is needed.
+- **No Deck or #13?** Compare the tree at `cf628a5` with your checkout. For standalone use, bring over only `scripts/desk_transcript/` and `tests/test_desk_{audio,transcript,scribe}.py` after checking for collisions. Skip the `streamdeck/` subdirectory unless wanted. This gives you a Windows tray menu without the rest of this fork.
+- **Also want the dashboard button?** Inspect #4, #6, #9, #11 and #12 first and reconcile #13 with existing UI and documentation. The original patch also touches shared files changed by other modules. Compare the actual files before applying.
+- **Verification.** Run `python -B -m unittest discover -s tests -p "test_desk*.py"` for the helper. For dashboard changes run `dotnet test` and `dotnet build`. Obtain separate permission for microphone capture and for cloud audio. Credentials never come from the fork.
 
 ---
 
