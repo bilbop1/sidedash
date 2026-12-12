@@ -114,6 +114,25 @@
         </div>
       </div>
     </div>
+    <section class="tx-panel" id="txPanel" role="dialog" aria-label="Copy transcript" hidden>
+      <div class="tx-wheel" role="group" aria-label="Copy the last few minutes">
+        <div class="tx-dial"><b class="mono" id="txTime">0:00</b><span>IN MEMORY</span></div>
+        <button type="button" data-tx-min="2" aria-label="Copy last 2 minutes">2<small>min</small></button>
+        <button type="button" data-tx-min="3" aria-label="Copy last 3 minutes">3<small>min</small></button>
+        <button type="button" data-tx-min="4" aria-label="Copy last 4 minutes">4<small>min</small></button>
+        <button type="button" data-tx-min="5" aria-label="Copy last 5 minutes">5<small>min</small></button>
+      </div>
+      <div class="tx-info">
+        <div class="tx-top">
+          <strong>Transcript</strong>
+          <button type="button" id="txClose" aria-label="Close transcript controls" title="Close (Esc)">×</button>
+        </div>
+        <div id="txStatus" role="status"></div>
+        <p id="txHelp"></p>
+        <button type="button" id="txStart">Start mic + PC audio</button>
+        <button type="button" id="txStop" hidden>Stop &amp; clear audio</button>
+      </div>
+    </section>
   </section>
 
   <!-- Coming up (default) + optional T3 Sessions switcher (auto-enabled when T3SessionsUrl is configured) -->

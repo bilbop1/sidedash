@@ -59,6 +59,13 @@ internal sealed class SourceHost : IDisposable
         shortcuts.Register(host.Router);
         var deck = new DeckSource(_env, Ha, _lights.Poller.Kick);
         deck.Register(host.Router);
+        // Disabled installations have no status reads, controls or command handler.
+        if (config.DeckTranscriptEnabled)
+        {
+            var transcript = new TranscriptSource(_env, host.Router);
+            _owned.Add(transcript.Poller);
+            transcript.Poller.Start();
+        }
         var t3Sessions = new T3SessionsSource(_env, host.FocusAppByProcessName);
         t3Sessions.Register(host.Router);
         var teleprompter = new TeleprompterSource(_env, Ha, _lights.Poller.Kick);

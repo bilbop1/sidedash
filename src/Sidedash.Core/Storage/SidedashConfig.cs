@@ -70,6 +70,9 @@ public sealed record SidedashConfig
     /// <summary>When true, the top-right card opens on the 2-page Emulated Stream Deck (click '$' to peek Earnings).</summary>
     public bool DeckDefaultView { get; init; } = true;
 
+    /// <summary>Show the optional local transcript controls. Capture still requires an explicit Start.</summary>
+    public bool DeckTranscriptEnabled { get; init; }
+
     /// <summary>Optional local HTTP bridge base URL (e.g. "http://127.0.0.1:16086") serving /api/deck-state and /api/deck-action.</summary>
     public string DeckBridgeBaseUrl { get; init; } = "";
 

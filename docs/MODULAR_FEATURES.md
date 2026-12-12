@@ -6,7 +6,7 @@
 >
 > **Suggested conversational workflow for an agent:**
 > 1. Show the user the **Feature Menu** table below along with the preview images from `docs/screenshots/` (both relative paths and `raw.githubusercontent.com` URLs are provided so you can surface them inline in chat).
-> 2. Ask which feature numbers (`1`–`12`) they want to adopt (or "all of them").
+> 2. Ask which feature numbers (`1`–`13`) they want to adopt (or "all of them").
 > 3. `git cherry-pick` the chosen commit SHAs onto `brebhub/sidedash:main` (respecting the lightweight dependencies noted in the table).
 > 4. Run `dotnet test` and `dotnet build` to verify.
 >
@@ -30,6 +30,7 @@
 | **10** | **Win32 CCD Monitor Lookup (WMI Fallback)** | `29d2f3e` | None | No | Resolves EDID friendly names straight from Win32 CCD (`QueryDisplayConfig` + `DisplayConfigGetDeviceInfo`) first and falls back to `root\wmi:WmiMonitorID` only when needed — eliminating invisible-window failures when WMI throws `ManagementException: Not supported`. |
 | **11** | **WebView2 / Explorer Lifecycle & Input Hardening + Tests** | `f7a869a` | None | No | Extracts `DashLifecycleMachine` + 10k-step adversarial xUnit tests; adds generation-fenced `CoreReady`/disposed-window init guards, immediate input-suspend + bridge-detach during `BrowserFailed` cooldown, Explorer-restart double-create guard, `InputForwarder.Unhook` state/target reset + mid-press wheel lock, and `Bridge` sender fencing + `PostTransient` (preventing stale toast replay). |
 | **12** | **Optimistic Deck Tile UI, Stale-Bridge Badge & State Tests** | `ffbf0ba` | `#6`, `#9`, `#11` | Subtle | Extracts `DeckStateMachine` + 10k-step adversarial xUnit tests; adds instant optimistic tile toggles with monotonic nonces, 1.8 s anti-flicker commit grace, 12 s timeout/error rollback with red rim flash, `CallBridgeActionAsync` `ok` propagation, and optional `bridgeMeta` stale-age degradation pill + amber `$` dot on Earnings. |
+| **13** | [Offline transcript control](../scripts/desk_transcript/README.md) | `git log -1 --format=%h -- scripts/desk_transcript/DeskTranscript.cs` | Deck header (#6, #12) and local helper | Opt-in | Copy the last 2 to 5 minutes of microphone and playback audio as text. Optional hardware key. Requires explicit Start. |
 
 ---
 
@@ -106,6 +107,7 @@ dotnet build
 | `audioSpeakerMatches` | `["Speakers", "Monitor", "Realtek"]` | `#4`, `#6` | Preferred speaker outputs when toggling off headset |
 | `audioIgnoredMatches` | `["Steam Streaming", "AudioRelay", "NVIDIA Broadcast", "Oculus", "Virtual Desktop"]` | `#4`, `#6` | Virtual endpoints skipped by audio toggle |
 | `deckDefaultView` | `true` | `#6` | Start top-right card on Stream Deck (`false` starts on Earnings) |
+| `deckTranscriptEnabled` | `false` | `#13` | Show the local transcript controls. Enabling the setting alone never starts capture. |
 | `deckBridgeBaseUrl` | `""` | `#6` | Optional local HTTP bridge serving `/api/deck-state` & `/api/deck-action` |
 | `quickRecHotkey` | `"Ctrl+Alt+R"` | `#6` | Global hotkey triggered by the QuickRec tile |
 | `deckBedtimeScript` | `""` | `#6` | Optional Home Assistant `script.<name>` for Bedtime tile |

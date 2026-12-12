@@ -325,6 +325,180 @@
   let deckFiringId = '';
   let lastDeckState = null;
 
+  // The two headers share a picker outside the scrolling track. No transcript text crosses this bridge.
+  function initTranscript() {
+    const panel = $('txPanel'), viewport = $('elViewport');
+    const keys = [], choices = [...panel.querySelectorAll('[data-tx-min]')];
+    const start = $('txStart'), stop = $('txStop'), close = $('txClose');
+    let state = 'off', seconds = 0, available = false, notice = '', expiry, opener;
+    let hold, pending = '', pendingTimer;
+    const time = s => Math.floor(s / 60) + ':' + pad2(s % 60);
+    const canCopy = minutes => available && !pending && state === 'ready' && seconds >= 60 * minutes;
+
+    function paint() {
+      const off = state === 'off';
+      let label = 'Transcript · Off', status = 'Off · No audio captured';
+      let help = 'Keeps up to 5 min locally. Use Stop here to clear it. Start only with permission.';
+      if (!available) {
+        label = 'Transcript · Offline';
+        status = 'Worker unavailable';
+        help = 'DeskTranscript must be installed to use this control.';
+      } else if (state === 'paused') {
+        label = 'Audio · Paused';
+        status = 'Paused · Windows locked';
+        help = 'Audio resumes after unlock. Stop here to keep it off.';
+      } else if (state === 'error') {
+        label = 'Audio · Check';
+        status = notice || 'Audio unavailable';
+        help = 'Check the mic and playback device. Stop here before starting again.';
+      } else if (!off) {
+        label = 'Mic + PC · ' + (state === 'copying' ? 'Copying' : canCopy(2) ? 'On · 2m' : time(seconds));
+        status = state === 'copying' ? 'Transcribing…' :
+          seconds < 120 ? 'On · ' + time(120 - seconds) + ' until ready' : 'On · Mic + PC audio';
+        help = 'Choose a length to copy text. Tap the header for 2 min. Stop here to clear audio.';
+      }
+      if (pending) status = { start: 'Starting…', stop: 'Stopping…', copy: 'Requesting transcript…' }[pending];
+      else if (notice && state !== 'paused' && state !== 'error') status = notice;
+      keys.forEach(({ key, main }) => {
+        key.dataset.state = state;
+        main.querySelector('span').textContent = label;
+        main.title = (canCopy(2) ? 'Copy the last 2 minutes to Clipboard' : status) + ' · Hold or right-click for options';
+        main.setAttribute('aria-label', 'Transcript. ' + main.title);
+      });
+      $('txTime').textContent = time(seconds);
+      $('txStatus').textContent = status;
+      $('txStatus').title = status;
+      $('txHelp').textContent = help;
+      // Keep separate buttons so a worker exiting between pointerdown and pointerup cannot turn Stop into Start.
+      start.hidden = !off;
+      stop.hidden = off;
+      start.disabled = !available || !!pending;
+      stop.disabled = !available || pending === 'stop';
+      choices.forEach(b => {
+        const n = Number(b.dataset.txMin);
+        b.disabled = !canCopy(n);
+        b.title = b.disabled && (state === 'buffering' || state === 'ready')
+          ? time(Math.max(0, n * 60 - seconds)) + ' remaining' : b.getAttribute('aria-label');
+      });
+    }
+
+    function receive(msg) {
+      const data = msg.data || {};
+      clearTimeout(expiry);
+      const left = data.updated * 1000 + 8000 - Date.now();
+      const recent = left > 0 && left <= 9000 && !msg.stale;
+      const priorNotice = notice;
+      available = !!data.available;
+      state = recent ? data.state : 'off';
+      seconds = recent ? data.seconds : 0;
+      notice = recent ? data.notice : '';
+      if (recent) expiry = setTimeout(() => receive({ data: { available } }), left);
+      if ((pending === 'start' && state !== 'off') || (pending === 'stop' && state === 'off') ||
+          (pending === 'copy' && (state !== 'ready' || notice !== priorNotice))) pending = '';
+      if (notice && notice !== priorNotice) showDeckToast(notice, state === 'error');
+      paint();
+    }
+
+    function dismiss(keyboard) {
+      panel.hidden = true;
+      viewport.inert = false;
+      if (opener) {
+        opener.setAttribute('aria-expanded', 'false');
+        if (keyboard) opener.focus({ preventScroll: true });
+      }
+    }
+
+    function open(button, keyboard) {
+      clearTimeout(hold);
+      if (!panel.hidden) return;
+      opener = button;
+      button.setAttribute('aria-expanded', 'true');
+      panel.hidden = false;
+      viewport.inert = true;
+      if (keyboard) close.focus({ preventScroll: true });
+    }
+
+    function issue(msg) {
+      pending = '';
+      showDeckToast(msg.data.notice, true);
+      paint();
+      $('txStatus').textContent = msg.data.notice;
+    }
+
+    function request(op, minutes) {
+      if (!available || (op === 'copy' && !canCopy(minutes)) ||
+          (op === 'start' && (state !== 'off' || pending)) ||
+          (op === 'stop' && (state === 'off' || pending === 'stop'))) return;
+      clearTimeout(pendingTimer);
+      pending = op;
+      pendingTimer = setTimeout(() => {
+        if (pending) issue({ data: { notice: 'No confirmation yet' } });
+      }, 8500);
+      paint();
+      if (op === 'copy') showDeckToast('Copying ' + minutes + ' min…', false);
+      send('transcript.control', { op, minutes });
+    }
+
+    document.querySelectorAll('.deck-hd .deck-ctls').forEach(controls => {
+      const key = el('span', 'tx-key');
+      key.innerHTML = '<button type="button" aria-haspopup="dialog" aria-controls="txPanel">' +
+        '<svg class="i" viewBox="0 0 24 24"><path d="M3 9v6M7.5 5v14M12 2v20M16.5 7v10M21 9v6"/></svg><span></span></button>' +
+        '<button type="button" aria-haspopup="dialog" aria-controls="txPanel" aria-label="Transcript options" title="Transcript options">' +
+        '<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>';
+      controls.prepend(key);
+      const [main, arrow] = key.querySelectorAll('button');
+      keys.push({ key, main });
+      let held = false;
+      main.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        clearTimeout(hold);
+        held = false;
+        hold = setTimeout(() => { held = true; open(main); }, 450);
+      });
+      for (const event of ['pointerup', 'pointerleave', 'pointercancel']) {
+        main.addEventListener(event, () => clearTimeout(hold));
+      }
+      key.addEventListener('contextmenu', e => { e.preventDefault(); open(main); });
+      main.addEventListener('click', e => {
+        if ((held && e.detail) || !panel.hidden) return;
+        if (canCopy(2)) request('copy', 2);
+        else open(main, !e.detail);
+      });
+      arrow.addEventListener('click', e => open(arrow, !e.detail));
+      key.addEventListener('keydown', e => {
+        if (e.key === 'ArrowDown') { e.preventDefault(); open(main, true); }
+      });
+    });
+    start.addEventListener('click', () => request('start'));
+    stop.addEventListener('click', () => request('stop'));
+    close.addEventListener('click', e => dismiss(!e.detail));
+    choices.forEach(b => b.addEventListener('click', () => request('copy', Number(b.dataset.txMin))));
+    document.addEventListener('pointerdown', e => {
+      if (!panel.hidden && !panel.contains(e.target)) dismiss(false);
+    }, true);
+    document.addEventListener('keydown', e => {
+      if (panel.hidden) return;
+      if (e.key === 'Escape') { e.preventDefault(); dismiss(true); }
+      else if (/^[2-5]$/.test(e.key) && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        request('copy', Number(e.key));
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const buttons = [...panel.querySelectorAll('button:not(:disabled):not([hidden])')];
+        const i = buttons.indexOf(document.activeElement);
+        buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus({ preventScroll: true });
+      }
+    });
+    paint();
+    return { receive, issue };
+  }
+  // This card is sent only when deckTranscriptEnabled is on.
+  let transcript;
+  function renderTranscript(msg) {
+    transcript ??= initTranscript();
+    transcript.receive(msg);
+  }
+
   // Pixel-tracked 3-slide horizontal carousel state (#elTrack)
   let deckPosPx = 0;
   let deckTargetPx = 0;
@@ -2462,6 +2636,7 @@
   }
 
   function handleDeckCardWheel(axisDelta, isNativePx) {
+    if (transcript && !$('txPanel').hidden) return;
     if (!axisDelta || !isFinite(axisDelta)) return;
     const now = performance.now();
     if (now < deckPointerDownUntil || now < deckClickLockUntil) return;
@@ -2562,6 +2737,7 @@
 
   // ---------- dispatch ----------
   const RENDER = {
+    transcript: renderTranscript, transcriptIssue: msg => transcript?.issue(msg),
     weather: renderWeather, deck: renderDeck, deckResult: renderDeckResult, deckToast: renderDeckToast, earnings: renderEarnings,
     comingUp: renderComingUp, t3Sessions: renderT3Sessions, teleprompter: renderTeleprompter,
     lights: renderLights, media: renderMedia, musicVideo: renderMusicVideo, shortcuts: renderShortcuts, pc: renderPc

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "Desk Transcript",
+  "UUID": "org.bilbop.desktranscript",
+  "Version": "1.0.0.0",
+  "Author": "Desk Transcript",
+  "Category": "Desk Transcript",
+  "CategoryIcon": "action",
+  "Description": "Copy recent speech to your clipboard using the local Windows Desk Transcript helper.",
+  "Icon": "plugin",
+  "CodePath": "DeskKey.exe",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "6.4" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Actions": [
+    {
+      "Name": "Copy Transcript",
+      "UUID": "org.bilbop.desktranscript.copy",
+      "Icon": "action",
+      "Tooltip": "Tap to copy two minutes. Hold and release for 2, 3, 4, 5 minutes, Start or Stop.",
+      "Controllers": ["Keypad"],
+      "SupportedInMultiActions": false,
+      "UserTitleEnabled": false,
+      "States": [{ "Image": "key", "Title": "Hold", "TitleAlignment": "bottom", "FontSize": 11 }]
+    }
+  ]
+}

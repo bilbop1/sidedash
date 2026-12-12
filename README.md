@@ -1,5 +1,7 @@
 # Sidedash
 
+[Optional local transcript controls for the Deck and a physical Stream Deck key](scripts/desk_transcript/README.md) are off by default.
+
 A lightweight Windows desktop-layer (`WorkerW`) smart dashboard for a secondary monitor, built with **.NET 10 WinForms + WebView2**.
 
 It sits seamlessly behind desktop icons over your real Windows wallpaper, never steals keyboard focus, has no taskbar button, and stays completely out of the way of fullscreen games.
