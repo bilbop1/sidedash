@@ -1,0 +1,12 @@
+*.dpapi
+*.dpapi.tmp
+__pycache__/
+local.json
+enabled
+fast-local
+status.json
+stop.json
+copy.json
+*.pcm
+*.wav
+.env*

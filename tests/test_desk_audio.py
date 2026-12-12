@@ -169,6 +169,32 @@ class RecognitionTests(unittest.TestCase):
             audio.transcribe((self.silence,) * 2, lambda: True)
         self.model_type.assert_not_called()
 
+    def test_pauses_preserve_interjections_and_unaligned_text(self):
+        with patch.object(audio, "find_model", return_value=Path("model")):
+            recognize = self.model_type.return_value.transcribe
+            words = [SimpleNamespace(start=1, end=1.5, word=" Before"),
+                     SimpleNamespace(start=4, end=4.5, word=" after")]
+            recognize.side_effect = [
+                ([SimpleNamespace(start=0, text="Before after", words=words)], None),
+                ([SimpleNamespace(start=2, text="Unaligned reply", words=words)], None)]
+            result = audio.transcribe((self.silence + 100, self.silence + 100), lambda: False)
+        self.assertEqual(result, "[00:01] Mic: Before\n[00:02] PC: Unaligned reply\n[00:04] Mic: after")
+
+    def test_fast_local_requires_opt_in_and_honors_override(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(audio, "__file__", str(Path(tmp) / "test.py")):
+            os.environ.pop("DESK_TRANSCRIPT_MODEL", None)
+            os.environ["HF_HUB_CACHE"] = tmp
+            for name in ("base.en", "small.en"):
+                p = Path(tmp) / ("models--Systran--faster-whisper-" + name) / "snapshots" / "model"
+                p.mkdir(parents=True)
+                for f in ("model.bin", "config.json", "tokenizer.json"):
+                    (p / f).write_bytes(b"fixture")
+            self.assertIn("small.en", str(audio.find_model()))
+            (Path(tmp) / "fast-local").touch()
+            self.assertIn("base.en", str(audio.find_model()))
+            os.environ["DESK_TRANSCRIPT_MODEL"] = str(p)
+            self.assertIn("small.en", str(audio.find_model()))
+
     def test_separate_levels_chronology_and_single_threaded_offline(self):
         with patch.object(audio, "find_model", return_value=Path("model")):
             recognize = self.model_type.return_value.transcribe

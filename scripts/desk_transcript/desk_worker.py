@@ -1,4 +1,4 @@
-"""On-demand, local-only audio history. No socket, persistent recordings or text logs."""
+"""Local audio history. Only a Copy child can use opt-in cloud recognition."""
 import ctypes
 import json
 import os
@@ -122,16 +122,18 @@ class Speech:
     """One idle-priority helper, fed raw PCM over anonymous pipes, never a file."""
     def __init__(self, tracks):
         self.text = None
+        self.local_fallback = False
         self.started = time.monotonic()
         self.proc = subprocess.Popen(
-            [sys.executable, "-B", "-E", str(HOME / "desk_worker.py"), "recognize"],
+            [sys.executable, "-B", "-E", str(HOME / "desk_worker.py"), "recognize-status"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.IDLE_PRIORITY_CLASS)
         def send():
             try:
                 data, _ = self.proc.communicate(b"".join(a.tobytes() for a in tracks), timeout=300)
-                if self.proc.returncode == 0:
+                if self.proc.returncode in (0, 10):
                     self.text = data.decode("utf8")
+                    self.local_fallback = self.proc.returncode == 10
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 self.proc.kill()
                 self.proc.wait()
@@ -147,16 +149,40 @@ class Speech:
         self.thread.join(timeout=2)
 
 
-def recognize():
+def recognize_tracks(tracks, folder, unlocked, local, cloud):
+    config = folder / "elevenlabs.dpapi"
+    if not config.is_file():
+        return local(tracks, lambda: False), False
+
+    def allowed():
+        return (unlocked() and (folder / "enabled").exists()
+                and not (folder / "stop.json").exists() and config.is_file())
+    if not allowed():
+        raise InterruptedError()
+    try:
+        return cloud(tracks, allowed), False
+    except InterruptedError:
+        raise
+    except Exception:
+        # No cloud retries, partial transcript or credential rotation. Reuse
+        # the exact snapshot locally even if only one source failed.
+        if not allowed():
+            raise InterruptedError() from None
+        return local(tracks, lambda: not allowed()), True
+
+
+def recognize(report_fallback=False):
     import numpy as np
     from desk_audio import transcribe, RATE
+    import desk_scribe
     raw = sys.stdin.buffer.read(RATE * 60 * max(WINDOWS) * 4 + 1)
     if len(raw) not in [RATE * 60 * m * 4 for m in WINDOWS]:
         return 2
     tracks = np.frombuffer(raw, dtype="<i2").reshape(2, -1)
-    text = transcribe(tracks, lambda: False)
+    text, fallback = recognize_tracks(tracks, HOME, safe, transcribe, desk_scribe.transcribe)
     sys.stdout.buffer.write(text.encode("utf8"))
-    return 0
+    # Already-running older parents only accept zero, even on local fallback.
+    return 10 if fallback and report_fallback else 0
 
 
 def serve(ring_factory, folder=HOME, allowed=safe, speech=Speech, copy=copy_text, enabled=lambda: True):
@@ -202,9 +228,10 @@ def serve(ring_factory, folder=HOME, allowed=safe, speech=Speech, copy=copy_text
                 else:
                     # Never overwrite a newer clipboard selection or publish on stop.
                     def can_commit():
-                        return (not (folder / "stop.json").exists() and allowed()
+                        return (enabled() and not (folder / "stop.json").exists() and allowed()
                                 and ctypes.windll.user32.GetClipboardSequenceNumber() == original)
-                    msg = "Copied to clipboard" if copy(job.text, can_commit) else "Copy skipped or busy"
+                    success = "Copied locally (cloud unavailable)" if getattr(job, "local_fallback", False) else "Copied to clipboard"
+                    msg = success if copy(job.text, can_commit) else "Copy skipped or busy"
                 until, job, last = now + 10, None, 0
             elif minutes and job is None and seconds >= minutes * 60:
                 original = ctypes.windll.user32.GetClipboardSequenceNumber()
@@ -212,9 +239,10 @@ def serve(ring_factory, folder=HOME, allowed=safe, speech=Speech, copy=copy_text
                 last, until = 0, 0
             if now - last >= 1:
                 kind = "copying" if job else "ready" if seconds >= 120 else "buffering"
-                report(kind, msg if now < until else "", seconds)
+                mode = "ElevenLabs on Copy" if (folder / "elevenlabs.dpapi").is_file() else ""
+                report(kind, msg if now < until else mode, seconds)
                 last = now
-            time.sleep(0.4)
+            time.sleep(0.1 if job else 0.4)
     except FileNotFoundError:
         notice = "Local model unavailable"
         return 4
@@ -280,8 +308,8 @@ def start(resume=False):
 
 
 def main(args):
-    if args == ["recognize"]:
-        return recognize()
+    if args in (["recognize"], ["recognize-status"]):
+        return recognize(args == ["recognize-status"])
     if args == ["start"] or args == ["resume"]:
         return start(args == ["resume"])
     if args == ["stop"]:

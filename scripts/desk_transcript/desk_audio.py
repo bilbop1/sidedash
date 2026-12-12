@@ -23,7 +23,9 @@ def find_model():
         home = Path(os.getenv("HF_HOME", Path.home() / ".cache" / "huggingface"))
         cache = Path(os.getenv("HF_HUB_CACHE", home / "hub"))
         options = []
-        for name in ("small.en", "base.en", "small", "base", "tiny.en"):
+        fast = Path(__file__).with_name("fast-local").is_file()
+        preferred = ("base.en", "small.en") if fast else ("small.en", "base.en")
+        for name in (*preferred, "small", "base", "tiny.en"):
             snapshots = cache / ("models--Systran--faster-whisper-" + name) / "snapshots"
             options.extend(sorted(snapshots.glob("*")))
     for folder in options:
@@ -277,6 +279,18 @@ def transcribe(snapshot, cancelled):
             condition_on_previous_text=False, word_timestamps=True)
         for segment in segments:
             guard()
+            # A segment may span a reply on the other channel. Split on pauses
+            # only if the recognizer aligned the entire segment without loss.
+            words = getattr(segment, "words", None)
+            if words and "".join(w.word for w in words).strip() == segment.text.strip():
+                first = 0
+                for i in range(1, len(words) + 1):
+                    if i == len(words) or words[i].start - words[i - 1].end >= 1.0:
+                        text = "".join(w.word for w in words[first:i]).strip()
+                        if text:
+                            rows.append((float(words[first].start), source, text))
+                        first = i
+                continue
             text = segment.text.strip()
             if text:
                 rows.append((float(segment.start), source, text))
